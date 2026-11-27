@@ -524,3 +524,86 @@ O-LRFI-cnx:
   seed: [0]
   lr: [1.0e-3, 3.0e-3, 1.0e-2, 3.0e-2]
   mode: frozen
+
+O-PT:  # partial tuning, main matrix (learning rate selected on validation in O-LRP)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, split-stem]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRP
+  mode: [normtune, stage1tune]
+
+O-PTv:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, split-stem]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRPv
+  mode: [lora4, lora16]
+
+O-LRFx:  # ViT extra tokens, frozen protocol: learning-rate sweep
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [vit-extra-tokens]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [3.0e-4, 1.0e-3, 3.0e-3, 1.0e-2, 3.0e-2]
+  mode: frozen
+
+O-Xft:  # ViT extra tokens, full fine-tune (learning rate of split-stem)
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [vit-extra-tokens]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+
+O-A1ft:  # does band order still matter after full fine-tuning? The best and worst of O-A1's 31 orders
+         # (by probe validation accuracy at 100%) with timm tiling; the native order is in E2
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [timm-repeat]
+  band_order: [random-25, random-9]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+
+O-A1ftv:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat]
+  band_order: [random-11, random-17]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+
+O-A1fr:  # the same orders under the frozen protocol (adapter = the tiled first layer)
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [timm-repeat]
+  band_order: [random-25, random-9]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRF+O-LRFb
+  select_as: {band_order: native}
+  mode: frozen
+
+O-A1frv:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat]
+  band_order: [random-11, random-17]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRF+O-LRFb
+  select_as: {band_order: native}
+  mode: frozen
