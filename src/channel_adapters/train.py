@@ -55,6 +55,12 @@ class RunConfig:
     calib_mode: str = ""                # label-free adapter calibration before training: "stats" or "distill"
     calib_steps: int = 300
     calib_lr: float = 1e-3
+    lf_obj: str = ""                    # label-free phase on the whole network before the mode (labelfree.py)
+    lf_steps: int = 2000
+    lf_lr: float = 1e-4
+    lf_rgb_only: bool = False           # hide the non-RGB bands during the label-free phase (control)
+    lf_pool: str = "train"              # unlabeled images for the phase: the training split, or a larger pool
+    extra_steps: int = 0                # finetune: extra supervised steps (compute-matched control)
     exp: str = "dev"
     tag: str = ""
 
@@ -67,8 +73,13 @@ class RunConfig:
             parts.append(f"{self.schedule}{self.frozen_steps}")
         if self.calib_mode:
             parts.append(f"cal-{self.calib_mode}{self.calib_steps}")
-        if self.probe_l2 != "coarse" and self.mode in ("probe", "bnstat"):
+        if self.probe_l2 != "coarse" and self.mode in ("probe", "bnstat", "lfonly"):
             parts.append(f"l2{self.probe_l2}")
+        if self.lf_obj:
+            parts.append(f"lf-{self.lf_obj}{self.lf_steps}-{self.lf_lr:g}" + ("-rgbonly" if self.lf_rgb_only else "")
+                         + (f"-{self.lf_pool}" if self.lf_pool != "train" else ""))
+        if self.extra_steps:
+            parts.append(f"xs{self.extra_steps}")
         if self.tag:
             parts.append(self.tag)
         return "_".join(parts)
@@ -173,6 +184,8 @@ def finetune(cfg: RunConfig, model, splits, device, rgb=()) -> dict:
     n = len(train.y)
     steps_per_epoch = max(1, math.ceil(n / cfg.batch_size))
     epochs = cfg.epochs or EPOCHS_FOR_BUDGET.get(cfg.budget, 20)
+    if cfg.extra_steps:
+        epochs += math.ceil(cfg.extra_steps / steps_per_epoch)
     total_steps = epochs * steps_per_epoch
     # both warmups are fractions of training, so they mean the same thing at every label budget
     # (at the full budget they equal 1 and 3 epochs exactly: 97 and 291 of 1940 steps)
@@ -293,6 +306,45 @@ def probe(cfg: RunConfig, model, splits, ds: Dataset, models=None) -> dict:
 # ----------------------------------------------------------------------------
 # entry point
 # ----------------------------------------------------------------------------
+def run_labelfree(cfg, ds, model, original, splits, full_train, rgb, device, xdiag) -> dict:
+    """Run (mode lfonly) or load (any other mode) the label-free phase for this configuration and seed."""
+    from . import labelfree
+    path = labelfree.ckpt_path(cfg)
+    if cfg.mode != "lfonly":
+        if not path.exists():
+            raise FileNotFoundError(f"label-free checkpoint missing: {path} (run its lfonly experiment first)")
+        model.load_state_dict(torch.load(path, map_location=device))
+        return {"lf_ckpt": str(path)}
+    pool = full_train.x if cfg.lf_pool == "train" else load_pool(cfg, ds, device)
+    teacher = build_model(cfg.model, num_classes=len(ds.classes), img_size=cfg.img_size)
+    out = labelfree.labelfree(cfg, model, teacher, pool, rgb, augment, resize)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(f".tmp{os.getpid()}")
+    torch.save(model.state_dict(), tmp)
+    tmp.replace(path)
+    out["lf_ckpt"] = str(path)
+    out["diag_after_lf"] = overnight.first_layer_diag(model, original, xdiag, rgb)
+    # probes at 100% labels: all bands (used to select the phase's learning rate, on validation), RGB through the
+    # original first layer (forgetting), and all bands with the non-RGB bands mean-imputed (ignored bands?)
+    pc = RunConfig(**{**asdict(cfg), "probe_budgets": (1.0,), "probe_l2": "fine"})
+    p_all = probe(pc, model, splits, ds)["probe"][0]
+    p_rgb = probe(pc, labelfree.rgb_through_original(model, original, rgb), splits, ds)["probe"][0]
+    others = [i for i in range(splits["train"].x.shape[1]) if i not in set(rgb)]
+    masked = {k: Split(v.x.clone(), v.y) for k, v in splits.items()}
+    for v in masked.values():
+        v.x[:, others] = 0
+    p_noextra = probe(pc, model, masked, ds)["probe"][0]
+    out.update({"val_acc": p_all["val_acc"], "test_acc": p_all["test_acc"],
+                "probe_all": p_all, "probe_rgb_original_layer": p_rgb, "probe_extra_mean_imputed": p_noextra,
+                "extra_band_sensitivity": labelfree.extra_band_sensitivity(model, splits["val"].x[:512], rgb,
+                                                                            cfg.img_size, resize)})
+    return out
+
+
+def load_pool(cfg, ds, device):
+    raise NotImplementedError(f"unlabeled pool {cfg.lf_pool!r}")
+
+
 def run(cfg: RunConfig, out_dir: Path | str = "results") -> dict:
     t_start = time.time()
     if not torch.cuda.is_available() and not os.environ.get("CHADAPT_ALLOW_CPU"):
@@ -334,6 +386,14 @@ def run(cfg: RunConfig, out_dir: Path | str = "results") -> dict:
             overnight.inject_lora(model, int(cfg.mode[len("lora"):]))
             model.to(device)
         record["diag_init"] = overnight.first_layer_diag(model, original, xdiag, rgb)
+        if cfg.lf_obj:
+            record.update(run_labelfree(cfg, ds, model, original, splits, full_train, rgb, device, xdiag))
+            if cfg.mode == "lfonly":
+                record["wall_time_s"] = time.time() - t_start
+                out = Path(out_dir) / cfg.exp
+                out.mkdir(parents=True, exist_ok=True)
+                (out / f"{cfg.run_id()}.json").write_text(json.dumps(record, indent=1))
+                return record
         if cfg.calib_mode:
             record.update(overnight.calibrate(cfg, model, original, full_train.x, rgb, augment, resize))
             record["diag_calibrated"] = overnight.first_layer_diag(model, original, xdiag, rgb)

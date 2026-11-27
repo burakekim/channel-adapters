@@ -32,7 +32,7 @@ CONFIGS = ROOT / "experiments" / "configs" / "experiments.yaml"
 RESULTS = ROOT / "results"
 LR_CHOICE = RESULTS / "lr_choice.json"
 GRID_KEYS = ("dataset", "model", "adapter", "band_order", "budget", "seed", "lr", "mode")
-OPTIONAL_GRID_KEYS = ("calib_mode", "schedule", "frozen_steps")
+OPTIONAL_GRID_KEYS = ("calib_mode", "schedule", "frozen_steps", "lf_obj", "lf_lr", "lf_steps", "lf_rgb_only", "extra_steps")
 
 
 # Options of the second study have no E1 sweep of their own: they inherit the learning rate
