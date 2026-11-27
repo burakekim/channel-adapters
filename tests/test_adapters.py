@@ -319,3 +319,116 @@ def test_spectral_residual_eps0_starts_as_rgb_only():
         with torch.no_grad():
             outs[a] = model(calib["x"][:2])
     assert torch.allclose(outs["rgb-only"], outs["spectral-residual-eps0"], atol=1e-4)
+
+
+# ----------------------------------------------------------------------------
+# overnight study
+# ----------------------------------------------------------------------------
+@pytest.mark.parametrize("n", [12, 13])
+@pytest.mark.parametrize("name", MODELS)
+def test_tiling_is_a_pseudo_colour_blend(name, n):
+    """timm's tiled layer on N bands equals the RGB layer on 3 pseudo-colour channels, channel c
+    being 3/N times the sum of the bands at positions c mod 3 (an exact mean when 3 divides N)."""
+    from channel_adapters.adapters_overnight import tiling_blend
+    torch.manual_seed(0)
+    m = build_model(name, num_classes=10, img_size=64, pretrained=False)
+    conv = first_layer_module(m)
+    x = torch.randn(2, n, 64, 64, dtype=torch.float64)
+    w3 = conv.weight.detach().double()
+    tiled = F.conv2d(x, repeat_rescale(w3, n), None, conv.stride, conv.padding)
+    p = tiling_blend(n).double()
+    pseudo = torch.einsum("cn,bnhw->bchw", p, x)
+    for c in range(3):
+        members = [b for b in range(n) if b % 3 == c]
+        assert torch.allclose(pseudo[:, c], x[:, members].sum(1) * 3 / n)
+        if n % 3 == 0:
+            assert torch.allclose(pseudo[:, c], x[:, members].mean(1))
+    assert torch.allclose(tiled, F.conv2d(pseudo, w3, None, conv.stride, conv.padding), atol=1e-10)
+    # and the blend-tile option reproduces timm-repeat exactly
+    m2 = build_model(name, num_classes=10, img_size=64, pretrained=False)
+    m2.load_state_dict(m.state_dict())
+    adapt_model(m, "timm-repeat", n, [0, 1, 2])
+    adapt_model(m2, "blend-tile", n, [0, 1, 2], bands=None, calib=fake_calib(n))
+    m.eval(); m2.eval()
+    xf = torch.randn(2, n, 64, 64)
+    with torch.no_grad():
+        assert torch.allclose(m(xf), m2(xf), atol=1e-4)
+
+
+OVERNIGHT_ADAPTERS = [
+    "blend-tile-z", "blend-pca", "blend-pcaw", "blend-lda", "blend-rand0", "blend-phys-svn", "blend-cir",
+    "blend-swirc", "blend-idx", "blend-group:012012012012", "pseudo-rgb-init-rgb", "pseudo-rgb-init-pca",
+    "pseudo-rgb-init-lda", "pseudo-rgb-init-tile", "grouptile-001112220012", "mlp-w32-d1", "mlp-w8-d2",
+    "mlp-w32-d1-k3", "split-stem-extra", "split-mlp", "split-tile-a0.1", "split-rand0.1", "split-gate",
+]
+
+
+def _calib_with_labels(n):
+    c = fake_calib(n)
+    c["labeled_x"], c["labeled_y"] = c["x"], torch.arange(len(c["x"])) % 10
+    return c
+
+
+@pytest.mark.parametrize("name", MODELS)
+@pytest.mark.parametrize("adapter", OVERNIGHT_ADAPTERS)
+def test_overnight_adapters_forward(name, adapter):
+    from channel_adapters.adapters_overnight import adapter_parameters
+    torch.manual_seed(0)
+    model = build_model(name, num_classes=10, img_size=64, pretrained=False)
+    adapt_model(model, adapter, 12, [SBD_BANDS.index(b) for b in RGB_NAMES], bands=list(SBD_BANDS),
+                calib=_calib_with_labels(12))
+    assert model(torch.randn(2, 12, 64, 64)).shape == (2, 10)
+    n = sum(p.numel() for p in adapter_parameters(model))
+    if adapter.startswith("blend-"):
+        assert n == 0
+    if adapter == "mlp-w32-d1":
+        assert n == 515                       # Caleb's count for 12 bands
+    if adapter == "split-stem-extra":
+        assert n == first_layer_module(model).extra.weight.numel()
+
+
+@pytest.mark.parametrize("adapter", ["mlp-w32-d1", "split-mlp", "split-gate", "split-stem-extra", "pseudo-rgb-init-rgb"])
+def test_overnight_function_preserving(adapter):
+    rgb = [SBD_BANDS.index(b) for b in RGB_NAMES]
+    x = torch.randn(2, 12, 64, 64)
+    outs = {}
+    for a in ("rgb-only", adapter):
+        torch.manual_seed(1)
+        m = build_model("resnet50", num_classes=10, pretrained=False).eval()
+        adapt_model(m, a, 12, rgb, bands=list(SBD_BANDS), calib=_calib_with_labels(12))
+        with torch.no_grad():
+            outs[a] = m(x)
+    assert torch.allclose(outs["rgb-only"], outs[adapter], atol=1e-4)
+
+
+def test_split_tile_a1_equals_rgb_exact_tiled():
+    rgb = [SBD_BANDS.index(b) for b in RGB_NAMES]
+    x = torch.randn(2, 12, 64, 64)
+    outs = {}
+    for a in ("rgb-exact-tiled", "split-tile-a1"):
+        torch.manual_seed(1)
+        m = build_model("resnet50", num_classes=10, pretrained=False).eval()
+        adapt_model(m, a, 12, rgb, bands=list(SBD_BANDS))
+        with torch.no_grad():
+            outs[a] = m(x)
+    assert torch.allclose(outs["rgb-exact-tiled"], outs["split-tile-a1"], atol=1e-4)
+
+
+def test_group_blend_and_orders():
+    from channel_adapters.adapters_overnight import group_blend, tiling_code, tiling_blend
+    from channel_adapters.data import band_order
+    assert torch.allclose(group_blend(tiling_code(12)), tiling_blend(12))
+    assert band_order(SBD_BANDS, "random-0") == band_orders(SBD_BANDS)["random-0"]
+    assert [SBD_BANDS[i] for i in band_order(SBD_BANDS, "rgbnir")] == ["B02", "B03", "B04", "B08"]
+
+
+def test_lora_and_partial_parameters():
+    from channel_adapters.overnight import inject_lora, partial_parameters
+    m = build_model("vit_small_patch16_224", num_classes=10, img_size=64, pretrained=False)
+    adapt_model(m, "split-stem", 12, [3, 2, 1])
+    lora = inject_lora(m, 4)
+    assert len(lora) == 2 * 2 * len(m.blocks)
+    ps = partial_parameters(m, "lora4")
+    assert all(any(p is q for q in ps) for p in lora)
+    r = build_model("resnet50", num_classes=10, pretrained=False)
+    assert len(partial_parameters(r, "stage1tune")) > len(partial_parameters(r, "normtune")) / 10

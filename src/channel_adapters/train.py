@@ -8,6 +8,7 @@ per-epoch validation curve, the final test accuracy and timing.
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 import subprocess
@@ -19,9 +20,10 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from .adapters import FIRST_LAYER_LR_MULT, NEEDS_CALIB, adapt_model, first_layer_parameters
-from .data import DN_OFFSET, Dataset, Split, band_orders, band_stats, load_dataset, subsample
-from .models import build_model, head_parameters
+from .adapters import FIRST_LAYER_LR_MULT, adapt_model, first_layer_parameters
+from .data import DN_OFFSET, Dataset, Split, band_order, band_stats, load_dataset, subsample
+from .models import build_model, first_layer_module, head_parameters
+from . import overnight
 
 LR_GRID = (1e-4, 3e-4, 1e-3, 3e-3)
 EPOCHS_FOR_BUDGET = {1.0: 20, 0.1: 100, 0.01: 200}
@@ -46,6 +48,12 @@ class RunConfig:
     band_dropout: float = 0.0           # training only: each non-RGB band of each image is set to its mean with this probability
     probe_budgets: tuple[float, ...] = (1.0, 0.1, 0.01)
     probe_seeds: tuple[int, ...] = (0, 1, 2, 3, 4)
+    probe_l2: str = "coarse"            # "coarse" (5 penalties, as before) or "fine" (15, 1e-6 to 10)
+    frozen_steps: int = 485             # mode "frozen": adapter steps (5 epochs of Similar-but-Different at 100%)
+    schedule: str = "joint"             # mode "frozen": "joint" or "alternating"
+    calib_mode: str = ""                # label-free adapter calibration before training: "stats" or "distill"
+    calib_steps: int = 300
+    calib_lr: float = 1e-3
     exp: str = "dev"
     tag: str = ""
 
@@ -54,6 +62,12 @@ class RunConfig:
                  f"b{self.budget:g}", f"s{self.seed}", f"lr{self.lr:g}", self.mode]
         if self.band_dropout:
             parts.append(f"bd{self.band_dropout:g}")
+        if self.mode == "frozen":
+            parts.append(f"{self.schedule}{self.frozen_steps}")
+        if self.calib_mode:
+            parts.append(f"cal-{self.calib_mode}{self.calib_steps}")
+        if self.probe_l2 != "coarse" and self.mode in ("probe", "bnstat"):
+            parts.append(f"l2{self.probe_l2}")
         if self.tag:
             parts.append(self.tag)
         return "_".join(parts)
@@ -178,14 +192,20 @@ def finetune(cfg: RunConfig, model, splits, device, rgb=()) -> dict:
 
     stage1 = cfg.adapter == "warmup"
     stem_only = cfg.mode == "stemtune"
+    partial = overnight.is_partial(cfg.mode)
     if stage1 or stem_only:
         set_trainable(model, first_layer_parameters(model) + head_parameters(model))
+    if partial:
+        set_trainable(model, overnight.partial_parameters(model, cfg.mode))
 
     curve, step, t0 = [], 0, time.time()
     for epoch in range(epochs):
         # stemtune: the frozen backbone stays in eval mode (BatchNorm statistics fixed); the first
         # layer and the head have no BatchNorm or dropout, so eval mode changes nothing for them
-        model.train(not stem_only)
+        if partial:
+            overnight.set_partial_train_mode(model, cfg.mode)
+        else:
+            model.train(not stem_only)
         perm = torch.randperm(n, device=device)
         running = 0.0
         for i in range(0, n, cfg.batch_size):
@@ -243,10 +263,12 @@ def fit_logreg(x, y, n_classes, l2, iters=300):
     return w.detach(), b.detach()
 
 
-def probe(cfg: RunConfig, model, splits, ds: Dataset) -> dict:
+def probe(cfg: RunConfig, model, splits, ds: Dataset, models=None) -> dict:
+    """Linear probe. ``models`` (several adapted copies of one network) concatenates their features."""
     t0 = time.time()
     device = splits["train"].x.device
-    feats = {k: torch.from_numpy(features(model, v, cfg.img_size)).to(device) for k, v in splits.items()}
+    feats = {k: torch.from_numpy(np.concatenate([features(m, v, cfg.img_size) for m in (models or [model])], 1)).to(device)
+             for k, v in splits.items()}
     ys = {k: v.y for k, v in splits.items()}
     n_classes = len(ds.classes)
     results = []
@@ -256,7 +278,7 @@ def probe(cfg: RunConfig, model, splits, ds: Dataset) -> dict:
             mu, sd = sub.x.mean(0, keepdim=True), sub.x.std(0, keepdim=True).clamp_min(1e-6)
             xtr, xva, xte = ((a - mu) / sd for a in (sub.x, feats["val"], feats["test"]))
             best = None
-            for l2 in (1e-4, 1e-3, 1e-2, 1e-1, 1.0):   # weight decay; small l2 = large C
+            for l2 in (overnight.L2_FINE if cfg.probe_l2 == "fine" else (1e-4, 1e-3, 1e-2, 1e-1, 1.0)):   # small l2 = large C
                 w, b = fit_logreg(xtr, sub.y, n_classes, l2)
                 va = ((xva @ w + b).argmax(1) == ys["val"]).float().mean().item()
                 if best is None or va > best[0]:
@@ -271,27 +293,65 @@ def probe(cfg: RunConfig, model, splits, ds: Dataset) -> dict:
 # entry point
 # ----------------------------------------------------------------------------
 def run(cfg: RunConfig, out_dir: Path | str = "results") -> dict:
+    t_start = time.time()
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     set_seed(cfg.seed)
     ds = load_dataset(cfg.dataset)
-    order = band_orders(ds.bands)[cfg.band_order]
+    order = band_order(ds.bands, cfg.band_order)
+    bands = [ds.bands[i] for i in order]
     splits, rgb, stats = prepare(ds, order, device)
-    calib = calibration(splits["train"], stats, cfg.img_size) if cfg.adapter in NEEDS_CALIB else None
-    if cfg.mode in ("finetune", "stemtune"):
+    full_train = splits["train"]
+    if cfg.mode not in ("probe", "bnstat"):
         splits["train"] = subsample(splits["train"], cfg.budget, cfg.seed)
-    model = build_model(cfg.model, num_classes=len(ds.classes), img_size=cfg.img_size)
-    adapt_model(model, cfg.adapter, n_bands=len(order), rgb=rgb, bands=[ds.bands[i] for i in order], calib=calib)
-    model.to(device)
+    # unlabeled images from the whole training split; labelled ones only from the labelled subset
+    calib = calibration(full_train, stats, cfg.img_size)
+    lab = subsample(full_train, cfg.budget if cfg.mode not in ("probe", "bnstat") else 1.0, cfg.seed)
+    li = torch.randperm(len(lab.y), generator=torch.Generator().manual_seed(0))[:2048]
+    calib["labeled_x"], calib["labeled_y"] = lab.x[li.to(lab.x.device)].float().cpu(), lab.y[li.to(lab.y.device)].cpu()
 
-    record = {"config": asdict(cfg), "run_id": cfg.run_id(), "git_sha": git_sha(),
-              "bands": [ds.bands[i] for i in order], "rgb_positions": rgb,
+    def make(adapter):
+        m = build_model(cfg.model, num_classes=len(ds.classes), img_size=cfg.img_size)
+        original = copy.deepcopy(first_layer_module(m))
+        adapt_model(m, adapter, n_bands=len(order), rgb=rgb, bands=bands, calib=calib)
+        return m.to(device), original.to(device)
+
+    record = {"config": asdict(cfg), "run_id": cfg.run_id(), "git_sha": git_sha(), "bands": bands, "rgb_positions": rgb,
               "n_train": int(len(splits["train"].y)), "device": torch.cuda.get_device_name(0) if device.type == "cuda" else "cpu"}
-    if cfg.mode in ("finetune", "stemtune"):
-        record.update(finetune(cfg, model, splits, device, rgb))
-    elif cfg.mode == "probe":
-        record.update(probe(cfg, model, splits, ds))
+    xdiag = resize(splits["val"].x[:64], cfg.img_size)
+    if cfg.adapter.startswith("ens-"):
+        if cfg.mode != "probe":
+            raise ValueError("ensembles are probe-only")
+        models = [make(f"blend-{c}")[0] for c in cfg.adapter[len("ens-"):].split("+")]
+        record["n_views"] = len(models)
+        record.update(probe(cfg, models[0], splits, ds, models=models))
     else:
-        raise ValueError(cfg.mode)
+        model, original = make(cfg.adapter)
+        if cfg.mode.startswith("lora"):
+            overnight.inject_lora(model, int(cfg.mode[len("lora"):]))
+            model.to(device)
+        record["diag_init"] = overnight.first_layer_diag(model, original, xdiag, rgb)
+        if cfg.calib_mode:
+            record.update(overnight.calibrate(cfg, model, original, full_train.x, rgb, augment, resize))
+            record["diag_calibrated"] = overnight.first_layer_diag(model, original, xdiag, rgb)
+        if cfg.mode in ("finetune", "stemtune") or overnight.is_partial(cfg.mode):
+            record.update(finetune(cfg, model, splits, device, rgb))
+            trainable = (first_layer_parameters(model) + head_parameters(model) if cfg.mode == "stemtune"
+                         else overnight.partial_parameters(model, cfg.mode) if overnight.is_partial(cfg.mode)
+                         else list(model.parameters()))
+            record["n_trainable_params"] = int(sum(p.numel() for p in trainable))
+        elif cfg.mode == "probe":
+            record.update(probe(cfg, model, splits, ds))
+        elif cfg.mode == "bnstat":
+            record["n_bn_layers"] = overnight.reestimate_bn(model, full_train, cfg.img_size, augment, resize)
+            record.update(probe(cfg, model, splits, ds))
+        elif cfg.mode == "frozen":
+            record.update(overnight.frozen(cfg, model, splits, ds, features, augment, resize))
+            record["n_trainable_params"] = record["n_adapter_params"] + int(sum(p.numel() for p in head_parameters(model)))
+        else:
+            raise ValueError(cfg.mode)
+        if cfg.mode != "probe":
+            record["diag_final"] = overnight.first_layer_diag(model, original, xdiag, rgb)
+    record["wall_time_s"] = time.time() - t_start
 
     out = Path(out_dir) / cfg.exp
     out.mkdir(parents=True, exist_ok=True)

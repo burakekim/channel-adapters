@@ -230,3 +230,156 @@ E11s:  # frozen backbone, 5 seeds
   seed: [0, 1, 2, 3, 4]
   lr: [1.0e-3]
   mode: stemtune
+
+# ---------------------------------------------------------------------------
+# Overnight study (2026-11-27). Similar-but-Different, ResNet-50 and ViT-S/16, 100% and 10% labels,
+# 3 seeds. Probes: logistic regression with 15 penalties (probe_l2: fine), labelled subsets 0-2.
+# Frozen: Caleb's protocol (overnight.py), 485 adapter steps, head refitted as a logistic regression.
+# ---------------------------------------------------------------------------
+
+O-A1:  # frozen, no training: timm's tiling under 30 random band permutations (+ the native order)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat]
+  band_order: [native, random-0, random-1, random-2, random-3, random-4, random-5, random-6, random-7, random-8, random-9,
+               random-10, random-11, random-12, random-13, random-14, random-15, random-16, random-17, random-18, random-19,
+               random-20, random-21, random-22, random-23, random-24, random-25, random-26, random-27, random-28, random-29]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: probe
+  probe_budgets: [1.0, 0.1]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+O-B1:  # frozen, no training: fixed 3-channel blends in front of the untouched network
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [rgb-only, timm-repeat, blend-tile, blend-tile-z, blend-pca, blend-pcaw, blend-lda,
+            blend-phys-vns, blend-phys-vsn, blend-phys-nvs, blend-phys-nsv, blend-phys-svn, blend-phys-snv,
+            blend-natural, blend-cir, blend-swirc, blend-agri, blend-rededge, blend-idx,
+            blend-rand0, blend-rand1, blend-rand2, blend-rand3, blend-rand4]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: probe
+  probe_budgets: [1.0, 0.1]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+O-B1n:  # the same on Caleb's RGB+NIR input
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [rgb-only, timm-repeat, blend-pca]
+  band_order: [rgbnir]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: probe
+  probe_budgets: [1.0, 0.1]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+O-B2:  # frozen, no training: the network on K composites, embeddings concatenated (K x compute)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [ens-natural+cir, ens-natural+swirc, ens-natural+pcaw, ens-cir+swirc, ens-natural+cir+swirc,
+            ens-natural+cir+agri, ens-natural+cir+swirc+agri, ens-natural+cir+swirc+rededge, ens-natural+natural]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: probe
+  probe_budgets: [1.0, 0.1]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+O-F1:  # BatchNorm statistics re-estimated on adapted multispectral images, then probe (ResNet)
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [rgb-only, timm-repeat, blend-tile-z, blend-pcaw]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: bnstat
+  probe_budgets: [1.0, 0.1]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+O-G1:  # label-free calibration of the adapter (300 steps), then probe
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, pseudo-rgb-init-tile, pseudo-rgb-init-pca, split-stem-extra]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: probe
+  calib_mode: [stats, distill]
+  probe_budgets: [1.0, 0.1]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+O-LRF:  # frozen protocol: learning-rate sweep, seed 0, 100% labels, selection on validation
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, pseudo-rgb-init-rgb, pseudo-rgb-init-tile, pseudo-rgb-init-pca, pseudo-rgb-init-lda, pseudo-rgb-init-rand0,
+            mlp-w8-d1, mlp-w32-d1, mlp-w128-d1, mlp-w32-d2, mlp-w128-d2, mlp-w32-d1-k3,
+            split-stem-extra, split-stem, split-mlp, spectral-whiten, spectral-residual]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [3.0e-4, 1.0e-3, 3.0e-3, 1.0e-2]
+  mode: frozen
+
+O-LRFn:  # the same on RGB+NIR (Caleb's second input)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, pseudo-rgb-init-rgb, mlp-w32-d1, split-stem-extra, split-stem]
+  band_order: [rgbnir]
+  budget: [1.0]
+  seed: [0]
+  lr: [3.0e-4, 1.0e-3, 3.0e-3, 1.0e-2]
+  mode: frozen
+
+O-D:  # what makes split-stem work, full fine-tune (with E2 split-stem, E7 rgb-exact-tiled / rgb-scaled-zero)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [split-tile-a0.01, split-tile-a0.1, split-tile-a1, split-rand0.1, split-gate]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+
+O-E1:  # gaps in Caleb's tables, full fine-tune: per-pixel MLP, split-stem + MLP, separate conv on RGB+NIR
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [mlp-w32-d1, split-mlp]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+
+O-E1n:
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, split-stem, rgb-only]
+  band_order: [rgbnir]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+
+O-C2:  # the learned 1x1 conv (pseudo-rgb) from different starting blends, full fine-tune
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [pseudo-rgb-init-rgb, pseudo-rgb-init-tile, pseudo-rgb-init-pca, pseudo-rgb-init-lda, pseudo-rgb-init-rand0]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune

@@ -235,6 +235,18 @@ def subsample(split: Split, fraction: float, seed: int) -> Split:
     return Split(split.x[keep], split.y[keep])
 
 
+def band_order(bands: tuple[str, ...], key: str) -> list[int]:
+    """One band order (or subset) by name: the keys of ``band_orders``, ``random-<k>`` for any k
+    (the same permutation ``band_orders`` gives for k = 0, 1), or ``rgbnir`` (B02, B03, B04, B08 in
+    their native order, a subset)."""
+    if key == "rgbnir":
+        return sorted(bands.index(b) for b in ("B02", "B03", "B04", "B08"))
+    if key.startswith("random-"):
+        g = torch.Generator().manual_seed(1000 + int(key.split("-")[1]))
+        return torch.randperm(len(bands), generator=g).tolist()
+    return band_orders(bands)[key]
+
+
 # band orders used by the permutation experiment (E0)
 def band_orders(bands: tuple[str, ...], seeds: tuple[int, ...] = (0, 1)) -> dict[str, list[int]]:
     n = len(bands)

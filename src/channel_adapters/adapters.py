@@ -542,6 +542,19 @@ NEEDS_CALIB = {"spectral-residual", "spectral-residual-eps0", "spectral-residual
 
 FIRST_LAYER_LR_MULT = {"stem-lr10": 10.0}
 
+# Functions name -> adapter (or None) for parametrised names; adapters_overnight registers one.
+RESOLVERS: list = []
+
+
+def get_adapter(name: str):
+    if name in ADAPTERS:
+        return ADAPTERS[name]
+    for resolve in RESOLVERS:
+        fn = resolve(name)
+        if fn is not None:
+            return fn
+    raise KeyError(f"unknown adapter {name!r}; choose from {sorted(ADAPTERS)} or a parametrised name")
+
 
 def adapt_model(model: nn.Module, adapter: str, n_bands: int, rgb: Sequence[int],
                 bands: Sequence[str] | None = None, calib: dict | None = None) -> nn.Module:
@@ -552,11 +565,10 @@ def adapt_model(model: nn.Module, adapter: str, n_bands: int, rgb: Sequence[int]
     per-band ``mean`` and ``std`` used to z-score them, the dataset's digital-number ``offset``
     and the model's ``img_size``.
     """
-    if adapter not in ADAPTERS:
-        raise KeyError(f"unknown adapter {adapter!r}; choose from {sorted(ADAPTERS)}")
+    fn = get_adapter(adapter)
     if len(rgb) != 3:
         raise ValueError("rgb must give the positions of the R, G, B bands")
-    ADAPTERS[adapter](model, n_bands, list(rgb), None if bands is None else list(bands), calib)
+    fn(model, n_bands, list(rgb), None if bands is None else list(bands), calib)
     return model
 
 
