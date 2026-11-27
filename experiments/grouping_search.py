@@ -45,6 +45,7 @@ def main() -> None:
     p.add_argument("--model", required=True)
     p.add_argument("--dataset", default="sbd")
     p.add_argument("--n-random", type=int, default=40)
+    p.add_argument("--passes", type=int, default=2, help="greedy sweeps over the bands")
     p.add_argument("--img-size", type=int, default=128)
     a = p.parse_args()
     device = torch.device("cuda")
@@ -103,7 +104,7 @@ def main() -> None:
     def greedy(start: str, sign: int, label: str) -> str:
         cur, cur_v = start, sign * score(start, label)
         improved, passes = True, 0
-        while improved and passes < 2:     # at most two sweeps over the bands
+        while improved and passes < a.passes:
             improved, passes = False, passes + 1
             for b in range(n):
                 for c in "012":
