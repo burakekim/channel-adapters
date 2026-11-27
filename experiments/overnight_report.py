@@ -29,6 +29,7 @@ RES = ROOT / "results"
 OUT_MD = RES / "overnight_tables.md"
 FT_EXPS = ("E2", "E7", "E11", "E10")         # earlier full fine-tunes reused as baselines / comparisons
 MODELS = {"resnet50": "ResNet-50", "vit_small_patch16_224": "ViT-S/16"}
+TOTAL_PARAMS = {"resnet50": 23.53e6, "vit_small_patch16_224": 21.62e6}   # 10-class timm-repeat models (from run records)
 
 
 def short(model: str) -> str:
@@ -165,7 +166,8 @@ def table(rows, keep, title, baseline_names, sort_budget=1.0, extra_cols=()):
                         deltas.append(f"{d.mean():+.1f} ± {half:.1f}{star}")
                 r0 = meta[(m, model)]
                 ntr = r0["n_trainable"]
-                ntr_s = "head only" if r0["regime"] == "frozen-none" else (f"{ntr:,}" if ntr else "all")
+                ntr_s = ("head only" if r0["regime"] == "frozen-none" else
+                         f"all ({TOTAL_PARAMS.get(model, 0) / 1e6:.1f}M)" if r0["regime"] == "finetune" else f"{ntr:,}")
                 sd_s = f" ± {sd:.1f}" if np.isfinite(sd) else ""
                 extra = "".join(f" {fn(r0)} |" for fn in extra_cols.values()) if extra_cols else ""
                 out.append((mean, f"| {m} | {mean:.1f}{sd_s} | {len(vals)} | {deltas[0]} | {deltas[1]} | {ntr_s} |{extra}"))

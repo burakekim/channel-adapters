@@ -53,6 +53,8 @@ def first_layer_diag(model, original: nn.Module, x: torch.Tensor, rgb) -> dict:
     with torch.autocast("cuda", enabled=False):
         a = stem(x.float()).float()
         r = original(x[:, list(rgb)].float()).float()
+        if a.shape != r.shape:            # vit-extra-tokens: compare the RGB half of the joined token map
+            a = a[..., :r.shape[-1]]
     dims = (0, 2, 3)
     lvr = torch.log(a.var(dims).clamp_min(1e-12) / r.var(dims).clamp_min(1e-12))
     shift = (a.mean(dims) - r.mean(dims)) / r.std(dims).clamp_min(1e-6)
@@ -207,6 +209,8 @@ def calibrate(cfg, model, original, train_x, rgb, augment, resize) -> dict:
     split = Split(train_x, torch.zeros(len(train_x), dtype=torch.long, device=train_x.device))
     losses = _train_steps(model, params, cfg.calib_steps, cfg.calib_lr, split, cfg, augment, resize,
                           loss_fn=loss_fn, weight_decay=0.0)
+    for p in model.parameters():          # the run's own mode decides what trains next
+        p.requires_grad_(True)
     return {"calib_loss_curve": losses}
 
 
