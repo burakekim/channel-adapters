@@ -978,3 +978,26 @@ O-LRFalt:  # does the alternating schedule need its own learning rate? (O-FRalt 
   lr: [3.0e-4, 1.0e-3, 3.0e-3, 1.0e-2, 3.0e-2, 1.0e-1]
   mode: frozen
   schedule: alternating
+
+O-LRFalt2:  # O-LRFalt's ViT optimum for timm-repeat sat at the bottom of the grid: two lower rates
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, mlp-w32-d1]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [3.0e-5, 1.0e-4]
+  mode: frozen
+  schedule: alternating
+
+O-FRalt2:  # alternating schedule with its own learning rate (O-LRFalt + O-LRFalt2)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, mlp-w32-d1]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRFalt+O-LRFalt2
+  mode: frozen
+  schedule: alternating
+  tag: ownlr
