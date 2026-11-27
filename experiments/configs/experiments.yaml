@@ -1882,3 +1882,62 @@ R1-cm:  # compute-matched control: no label-free phase, the same number of extra
   lr: from_E1
   mode: finetune
   extra_steps: [2000, 10000]
+
+# Consolidation with Caleb's report (2026-11-27, branch consolidate-caleb). Three things make our tables and his
+# merge: (1) his probe head exactly (probe_l2: harness = geo-eval-harness LogisticRegression at 55ef3c3: raw features,
+# 40 values of C from 1e-6 to 1e4, his L-BFGS settings; probe_l2: caleb only borrows the grid), (2) his label fractions
+# 2 / 5 / 20 / 50% next to our 1 / 10 / 100% (EPOCHS_FOR_BUDGET carries his epoch counts), (3) one CSV with his names
+# (export_runs.py, columns `source` and `caleb_name`).
+C1-hprobe:  # no-training probes with his head exactly; the four cells that did not reproduce are RGB only, PCA, timm on RGB+NIR
+  dataset: [sbd, eurosat]
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [rgb-only, timm-repeat, blend-pca, blend-pcaw]
+  band_order: [native, rgbnir]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: probe
+  probe_budgets: [1.0, 0.1]
+  probe_seeds: [0, 1, 2]
+  probe_l2: harness
+
+C1-hfr:  # frozen adapters, joint schedule, his head for the refit (learning rates as selected with our head in O-LRF/O-LRFb)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, pseudo-rgb-init-rgb, mlp-w32-d1, split-stem-extra, split-stem]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: from:O-LRF+O-LRFb
+  mode: frozen
+  probe_l2: harness
+
+C2-ft:  # full fine-tuning at his fractions (his epochs: 32 / 62 / 123 / 162); 100 / 10 / 1% exist in E2, E4, E10, E11
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [rgb-only, timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [0.5, 0.2, 0.05, 0.02]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+
+C2-ft-nir:  # his "timm tiling on RGB+NIR" fine-tune at the same fractions
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat]
+  band_order: [rgbnir]
+  budget: [0.5, 0.2, 0.05, 0.02]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+
+C2-fr:  # frozen adapters at his fractions (485 steps at every fraction, as in his protocol; 100 / 10% exist in O-FR, O-FR5)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, mlp-w32-d1, split-stem-extra, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [0.5, 0.2, 0.05, 0.02]
+  seed: [0, 1, 2]
+  lr: from:O-LRF+O-LRFb
+  mode: frozen
