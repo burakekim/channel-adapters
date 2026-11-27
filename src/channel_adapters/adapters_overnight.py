@@ -388,6 +388,62 @@ def _extra_tokens(model, n_bands, rgb, bands=None, calib=None):
 
 
 # ----------------------------------------------------------------------------
+# ResNet: two-stream late fusion
+# ----------------------------------------------------------------------------
+class LateFusionStem(nn.Module):
+    """RGB through the original first layer; the other bands through a small CNN (GroupNorm, so it
+    trains with the rest in eval mode) whose pooled features are kept for FusionPool."""
+
+    def __init__(self, original: nn.Conv2d, n_bands: int, rgb: Sequence[int], width: int = 256):
+        super().__init__()
+        others = [i for i in range(n_bands) if i not in set(rgb)]
+        self.register_buffer("rgb_idx", torch.as_tensor(list(rgb), dtype=torch.long))
+        self.register_buffer("other_idx", torch.as_tensor(others, dtype=torch.long))
+        self.original = original
+        layers, c = [], len(others)
+        for w in (32, 64, 128, width):
+            layers += [nn.Conv2d(c, w, 3, stride=2, padding=1, bias=False), nn.GroupNorm(8, w), nn.ReLU(inplace=True)]
+            c = w
+        self.side = nn.Sequential(*layers, nn.AdaptiveAvgPool2d(1), nn.Flatten())
+        self.width = width
+        self._cache = None
+
+    def forward(self, x):
+        self._cache = self.side(x[:, self.other_idx])
+        return self.original(x[:, self.rgb_idx])
+
+    def adapter_parameters(self):
+        return list(self.side.parameters())
+
+
+class FusionPool(nn.Module):
+    def __init__(self, pool: nn.Module, stem: LateFusionStem):
+        super().__init__()
+        self.pool = pool
+        self._stem = [stem]          # a plain list, so the stem is not registered twice
+
+    def forward(self, x):
+        return torch.cat([self.pool(x), self._stem[0]._cache.to(x.dtype)], dim=1)
+
+
+def _late_fusion(model, n_bands, rgb, bands=None, calib=None):
+    if not hasattr(model, "fc") or not hasattr(model, "global_pool"):
+        raise ValueError("late-fusion is implemented for ResNets")
+    old = first_layer_module(model)
+    stem = LateFusionStem(old, n_bands, rgb)
+    set_submodule(model, first_layer_name(model), stem)
+    model.global_pool = FusionPool(model.global_pool, stem)
+    fc = model.fc
+    new_fc = nn.Linear(fc.in_features + stem.width, fc.out_features)
+    with torch.no_grad():
+        new_fc.weight.zero_()
+        new_fc.weight[:, :fc.in_features] = fc.weight
+        new_fc.bias.copy_(fc.bias)
+    model.fc = new_fc
+    model.num_features = fc.in_features + stem.width
+
+
+# ----------------------------------------------------------------------------
 # resolver
 # ----------------------------------------------------------------------------
 def resolve(name: str):
@@ -400,6 +456,8 @@ def resolve(name: str):
     m = re.fullmatch(r"mlp-w(\d+)-d(\d+)(-k3)?", name)
     if m:
         return _mlp(int(m.group(1)), int(m.group(2)), 3 if m.group(3) else 1)
+    if name == "late-fusion":
+        return _late_fusion
     if name == "vit-extra-tokens":
         return _extra_tokens
     if name == "split-stem-extra":
