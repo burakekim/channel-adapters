@@ -846,3 +846,13 @@ O-Eft:  # EuroSAT check on the fine-tune winner (timm-repeat and split-stem are 
   seed: [0, 1, 2, 3, 4]
   lr: from_E1
   mode: finetune
+
+O-FR5:  # seeds 3 and 4 for the key frozen comparisons (O-FR has 0-2): 3 seeds give t(2) = 4.3, 5 give t(4) = 2.8
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, split-stem, split-stem-extra, mlp-w32-d1, pseudo-rgb-init-rgb, spectral-whiten, spectral-residual, split-mlp]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [3, 4]
+  lr: from:O-LRF+O-LRFb
+  mode: frozen
