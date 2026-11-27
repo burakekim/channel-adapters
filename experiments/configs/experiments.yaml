@@ -856,3 +856,13 @@ O-FR5:  # seeds 3 and 4 for the key frozen comparisons (O-FR has 0-2): 3 seeds g
   seed: [3, 4]
   lr: from:O-LRF+O-LRFb
   mode: frozen
+
+O-FRx:  # ViT extra tokens, frozen protocol, main
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [vit-extra-tokens]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRFx
+  mode: frozen
