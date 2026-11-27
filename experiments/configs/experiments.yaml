@@ -866,3 +866,30 @@ O-FRx:  # ViT extra tokens, frozen protocol, main
   seed: [0, 1, 2]
   lr: from:O-LRFx
   mode: frozen
+
+O-B3r:  # ensembles: the top four searched composites (near-duplicates, all NIR-R-*) against hand-picked diverse
+        # ones, and six views (O-B2 has up to four)
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [ens-sel:7-3-2+sel:7-3-1+sel:7-3-11+sel:8-3-2, ens-natural+cir+swirc+agri+rededge+pcaw]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: probe
+  probe_budgets: [1.0, 0.1]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+O-B3v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [ens-sel:7-10-3+sel:7-10-2+sel:7-3-2+sel:10-7-1, ens-natural+cir+swirc+agri+rededge+pcaw]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: probe
+  probe_budgets: [1.0, 0.1]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
