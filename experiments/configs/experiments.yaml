@@ -1956,12 +1956,12 @@ C1-nirc:  # his RGB+NIR order (B04, B03, B02, B08 = rgbnir-c); ours (rgbnir, nat
   probe_seeds: [0, 1, 2]
   probe_l2: harness
 
-C2-ft-nirc:  # his "timm tiling on RGB+NIR" fine-tune, in his band order, at his fractions (C2-ft-nir is ours)
+C2-ft-nirc:  # his "timm tiling on RGB+NIR" fine-tune, in his band order, at all six fractions (C2-ft-nir is our order)
   dataset: sbd
   model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
   adapter: [timm-repeat]
   band_order: [rgbnir-c]
-  budget: [0.5, 0.2, 0.05, 0.02]
+  budget: [0.5, 0.2, 0.05, 0.02, 1.0, 0.1]
   seed: [0, 1, 2]
   lr: from_E1
   mode: finetune
