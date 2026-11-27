@@ -2027,3 +2027,270 @@ R2-lfd-fr:
   lf_lr: 3.0e-4
   lf_steps: [2000, 10000]
   lf_pool: [train, pool]
+
+# P1 seeds 3 and 4 for the decisive comparisons: band prediction 2,000 / 10,000 steps, the RGB-only control,
+# and the compute-matched control
+
+R1s-lf-bp-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [3, 4]
+  lr: [0.0]
+  mode: lfonly
+  lf_obj: bandpred
+  lf_steps: [2000, 10000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: false
+  probe_l2: fine
+
+R1s-p-bp-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [3, 4]
+  lr: [0.0]
+  mode: probe
+  lf_obj: bandpred
+  lf_steps: [2000, 10000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: false
+  probe_budgets: [1.0, 0.1, 0.01]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+R1s-fr-bp-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [3, 4]
+  lr: from:O-LRF+O-LRFb
+  mode: frozen
+  lf_obj: bandpred
+  lf_steps: [2000, 10000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: false
+
+R1s-ft-bp-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [3, 4]
+  lr: from_E1
+  mode: finetune
+  lf_obj: bandpred
+  lf_steps: [2000, 10000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: false
+
+R1s-lf-rgb-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [3, 4]
+  lr: [0.0]
+  mode: lfonly
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: true
+  probe_l2: fine
+
+R1s-p-rgb-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [3, 4]
+  lr: [0.0]
+  mode: probe
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: true
+  probe_budgets: [1.0, 0.1, 0.01]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+R1s-fr-rgb-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [3, 4]
+  lr: from:O-LRF+O-LRFb
+  mode: frozen
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: true
+
+R1s-ft-rgb-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [3, 4]
+  lr: from_E1
+  mode: finetune
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: true
+
+R1s-lf-bp-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [3, 4]
+  lr: [0.0]
+  mode: lfonly
+  lf_obj: bandpred
+  lf_steps: [2000, 10000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: false
+  probe_l2: fine
+
+R1s-p-bp-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [3, 4]
+  lr: [0.0]
+  mode: probe
+  lf_obj: bandpred
+  lf_steps: [2000, 10000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: false
+  probe_budgets: [1.0, 0.1, 0.01]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+R1s-fr-bp-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [3, 4]
+  lr: from:O-LRF+O-LRFb
+  mode: frozen
+  lf_obj: bandpred
+  lf_steps: [2000, 10000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: false
+
+R1s-ft-bp-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [3, 4]
+  lr: from_E1
+  mode: finetune
+  lf_obj: bandpred
+  lf_steps: [2000, 10000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: false
+
+R1s-lf-rgb-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [3, 4]
+  lr: [0.0]
+  mode: lfonly
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: true
+  probe_l2: fine
+
+R1s-p-rgb-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [3, 4]
+  lr: [0.0]
+  mode: probe
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: true
+  probe_budgets: [1.0, 0.1, 0.01]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+R1s-fr-rgb-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [3, 4]
+  lr: from:O-LRF+O-LRFb
+  mode: frozen
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: true
+
+R1s-ft-rgb-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [3, 4]
+  lr: from_E1
+  mode: finetune
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: true
+
+R1s-cm:  # compute-matched control, seeds 3-4
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [3, 4]
+  lr: from_E1
+  mode: finetune
+  extra_steps: [2000, 10000]
+
+R1s-base:  # baselines at 1% labels for seeds 3-4 where missing: spectral-whiten frozen exists (R1-base-fr1); fine-tune E11
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [3, 4]
+  lr: [0.0]
+  mode: probe
+  probe_budgets: [1.0, 0.1, 0.01]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine

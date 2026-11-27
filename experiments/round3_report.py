@@ -43,7 +43,8 @@ def regime(mode: str) -> str | None:
 def method(c: dict) -> str:
     name = c["adapter"]
     if c.get("lf_obj"):
-        name += f" +LF {c['lf_obj']} {c['lf_steps']}" + (" RGB-only" if c.get("lf_rgb_only") else "")
+        name += f" +LF {c['lf_obj']} {c['lf_steps']}" + (" RGB-only" if c.get("lf_rgb_only") else "") \
+            + (f" on {c['lf_pool']}" if c.get("lf_pool", "train") != "train" else "")
     if c.get("extra_steps"):
         name += f" +{c['extra_steps']} extra steps"
     if c.get("calib_source"):
@@ -122,11 +123,11 @@ def fmt(x):
 
 def lf_summary(rows) -> str:
     """Does a label-free phase help? Each label-free row against the same input option without it."""
-    res = [r for r in rows if r["role"] == "result" and r["dataset"] == "sbd"]
+    res = [r for r in rows if r["role"] == "result"]
     acc = collections.defaultdict(dict)
     for r in res:
-        acc[(r["regime"], r["model"], r["budget"], r["method"])][r["seed"]] = r["test"]
-    lines = ["\n### Label-free phase: gain over the same input option without it (Similar-but-Different)\n",
+        acc[(r["regime"], r["model"], r["budget"], r["method"] + ("" if r["dataset"] == "sbd" else f" [{r['dataset']}]"))][r["seed"]] = r["test"]
+    lines = ["\n### Label-free phase: gain over the same input option without it (Similar-but-Different; So2Sat rows marked)\n",
              "Δ is paired by seed (label-free seed = run seed, 0-2) against the same input option with no label-free phase; "
              "Δw against spectral-whiten without it. Probes: one value per run seed (mean over 3 labelled subsets); "
              "probe baselines have one run, so their Δ has no interval.\n",
@@ -134,8 +135,9 @@ def lf_summary(rows) -> str:
     for (reg, model, budget, m), v in sorted(acc.items(), key=lambda kv: (kv[0][0], kv[0][1], -kv[0][2], kv[0][3])):
         if "+LF" not in m and "extra steps" not in m:
             continue
-        base = acc.get((reg, model, budget, m.split(" +")[0]), {})
-        w = acc.get((reg, model, budget, "spectral-whiten"), {})
+        tag = " [so2sat-lcz]" if m.endswith("[so2sat-lcz]") else ""
+        base = acc.get((reg, model, budget, m.split(" +")[0] + tag), {})
+        w = acc.get((reg, model, budget, "spectral-whiten" + tag), {})
         vals = np.array(list(v.values()))
         lines.append(f"| {reg} | {NAMES.get(model, model)} | {budget:.0%} | {m} | {vals.mean():.1f} ± "
                      f"{vals.std(ddof=1) if len(vals) > 1 else 0:.1f} (n={len(vals)}) | {fmt(paired(v, base))} | {fmt(paired(v, w))} |")
@@ -156,7 +158,8 @@ def lf_diagnostics(rows) -> str:
         c, rec = r["config"], r["record"]
         if "probe_all" not in rec:
             continue
-        key = (r["exp"], c["model"].split(".")[0], c["adapter"], c["lf_obj"] + (" (RGB only)" if c.get("lf_rgb_only") else ""),
+        key = (r["exp"], c["model"].split(".")[0], c["adapter"], c["lf_obj"] + (" (RGB only)" if c.get("lf_rgb_only") else "")
+               + (f" ({c['lf_pool']})" if c.get("lf_pool", "train") != "train" else ""),
                c["lf_steps"], c["lf_lr"])
         g[key].append((rec["probe_all"]["val_acc"], rec["probe_rgb_original_layer"]["val_acc"],
                        rec["probe_extra_mean_imputed"]["val_acc"], rec["extra_band_sensitivity"]))
