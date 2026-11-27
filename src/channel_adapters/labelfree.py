@@ -162,10 +162,14 @@ def labelfree(cfg, model, teacher, train_x, rgb, augment, resize) -> dict:
                     xin[:, :, : side * p, : side * p] = xin[:, :, : side * p, : side * p].masked_fill(mpix, 0)
                 else:
                     hid = torch.zeros(x32.shape[0], n_bands, 1, 1, device=device, dtype=torch.bool)
-                    if others:
-                        r = torch.rand(x32.shape[0], len(others), device=device, generator=g) < 0.5
-                        r[torch.arange(len(r)), torch.randint(0, len(others), (len(r),), device=device, generator=g)] = True
-                        hid[:, others, 0, 0] = r
+                    # hide a random half of the non-RGB bands (at least one); with lf_rgb_only there are none to
+                    # hide, so one of R, G, B is hidden and predicted from the other two instead
+                    cand = list(rgb) if cfg.lf_rgb_only else others
+                    if cand:
+                        frac = 0.0 if cfg.lf_rgb_only else 0.5
+                        r = torch.rand(x32.shape[0], len(cand), device=device, generator=g) < frac
+                        r[torch.arange(len(r)), torch.randint(0, len(cand), (len(r),), device=device, generator=g)] = True
+                        hid[:, cand, 0, 0] = r
                     xin = x32.masked_fill(hid, 0)
                 fz = model.forward_features(resize(xin, cfg.img_size))
                 pred = aux["dec"](tokens(model, fz)).float()                    # (B, L, N*p*p)

@@ -229,6 +229,7 @@ def main() -> None:
     p.add_argument("--qos", default="vision-beery-main")
     p.add_argument("--max-parallel", type=int, default=16)
     p.add_argument("--mem", default="48G")
+    p.add_argument("--after", help="with --slurm: start only after these Slurm jobs end (comma-separated ids)")
     p.add_argument("--pick-lr", action="store_true")
     p.add_argument("--only-todo", action="store_true", help="with --slurm: submit only runs without results")
     p.add_argument("--budgets", type=float, nargs="*", help="restrict to these label budgets")
@@ -274,6 +275,8 @@ def main() -> None:
             if not todo:
                 print("nothing to do"); return
             script = script.replace(f"#SBATCH --array=0-{len(runs) - 1}%", "#SBATCH --array=" + ",".join(todo) + "%")
+        if a.after:
+            script = script.replace("#SBATCH --gres=gpu:1", "#SBATCH --gres=gpu:1\n#SBATCH --dependency=afterany:" + a.after.replace(",", ":"))
         path.write_text(script)
         print(subprocess.check_output(["sbatch", str(path)], text=True))
 
