@@ -448,3 +448,23 @@ def test_spectral_whiten_fold_matches_at_init(name):
             outs[a] = m(x)
     assert isinstance(first_layer_module(m), torch.nn.Conv2d)
     assert torch.allclose(outs["spectral-whiten"], outs["spectral-whiten-fold"], atol=1e-3)
+
+
+@pytest.mark.parametrize("adapter", ["spectral-whiten-rev", "spectral-whiten-rand0", "spectral-zca"])
+def test_decorrelation_variants(adapter):
+    from channel_adapters.adapters import SpectralTransform
+    rgb = [SBD_BANDS.index(b) for b in RGB_NAMES]
+    calib = fake_calib(12)
+    m = build_model("resnet50", num_classes=10, pretrained=False)
+    adapt_model(m, adapter, 12, rgb, bands=list(SBD_BANDS), calib=calib)
+    stem = first_layer_module(m)
+    assert isinstance(stem, SpectralTransform)
+    px = calib["x"].permute(1, 0, 2, 3).reshape(12, -1)
+    y = stem.t @ px
+    others = [i for i in range(12) if i not in rgb]
+    assert torch.allclose(y[rgb], px[rgb], atol=1e-5)
+    assert ((y[others] @ px[rgb].T) / px.shape[1]).abs().max() < 1e-3        # orthogonal to R, G, B
+    c = (y[others] @ y[others].T) / px.shape[1]
+    assert (c - torch.diag(torch.diag(c))).abs().max() < 1e-3                 # and to each other
+    if adapter == "spectral-zca":
+        assert torch.allclose(torch.diag(c), torch.ones(len(others)), atol=2e-2)

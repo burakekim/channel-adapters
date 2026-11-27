@@ -313,7 +313,7 @@ class SpectralTransform(nn.Module):
         return self.module(torch.einsum("cd,ndhw->nchw", self.t.to(x.dtype), x))
 
 
-def _spectral_transform(kind: str, eps: float = 0.1):
+def _spectral_transform(kind: str, eps: float = 0.1, order: str = "wavelength"):
     """Variants of spectral-residual, to separate what it does.
 
     ``unit``: residuals on R, G, B, rescaled to unit variance on the training pixels.
@@ -324,8 +324,30 @@ def _spectral_transform(kind: str, eps: float = 0.1):
     def adapter(model, n_bands, rgb, bands=None, calib=None):
         _needs(bands, calib, f"spectral-{kind}")
         others = sorted((i for i in range(n_bands) if i not in set(rgb)), key=lambda i: S2_WAVELENGTH_NM[bands[i]])
+        if order == "reverse":
+            others = others[::-1]
+        elif order.startswith("rand"):
+            g = torch.Generator().manual_seed(int(order[4:]))
+            others = [others[i] for i in torch.randperm(len(others), generator=g).tolist()]
         px = calib["x"].permute(1, 0, 2, 3).reshape(n_bands, -1).double()
         t = torch.eye(n_bands, dtype=torch.float64)
+        if kind == "zca":
+            # residuals of the extra bands on R, G, B, then symmetric (ZCA) whitening among those residuals:
+            # decorrelated, unit variance, and no band order
+            a_, b_ = px[list(rgb)].T, px[others].T
+            beta = torch.linalg.lstsq(a_, b_).solution                         # (3, M)
+            resid_rows = torch.zeros(len(others), n_bands, dtype=torch.float64)
+            for k, i in enumerate(others):
+                resid_rows[k, i] = 1
+                resid_rows[k, list(rgb)] = -beta[:, k]
+            r = resid_rows @ px                                                # (M, P)
+            evals, evecs = torch.linalg.eigh(torch.cov(r))
+            w = evecs @ torch.diag(evals.clamp_min(1e-8) ** -0.5) @ evecs.T
+            t[others] = w @ resid_rows
+            _wavelength_eps(eps)(model, n_bands, rgb, bands)
+            conv = first_layer_module(model)
+            set_submodule(model, first_layer_name(model), SpectralTransform(conv, t))
+            return
         done = list(rgb)
         for i in others:
             basis = done if kind == "whiten" else list(rgb)
@@ -528,6 +550,10 @@ ADAPTERS = {
     "spectral-residual-eps0": _spectral_residual(0.0),
     "spectral-residual-unit": _spectral_transform("unit"),
     "spectral-whiten": _spectral_transform("whiten"),
+    "spectral-whiten-rev": _spectral_transform("whiten", order="reverse"),
+    "spectral-whiten-rand0": _spectral_transform("whiten", order="rand0"),
+    "spectral-whiten-rand1": _spectral_transform("whiten", order="rand1"),
+    "spectral-zca": _spectral_transform("zca"),
     "spectral-whiten-fold": None,  # set below: spectral-whiten folded into the first layer
     "act-matched-timm": _act_matched("timm-repeat"),
     "act-matched-wavelength": _act_matched("wavelength-init"),
@@ -560,7 +586,8 @@ def _spectral_whiten_fold(model, n_bands, rgb, bands=None, calib=None):
 
 
 ADAPTERS["spectral-whiten-fold"] = _spectral_whiten_fold
-NEEDS_CALIB.add("spectral-whiten-fold")
+NEEDS_CALIB.update({"spectral-whiten-fold", "spectral-whiten-rev", "spectral-whiten-rand0", "spectral-whiten-rand1",
+                    "spectral-zca"})
 
 # Functions name -> adapter (or None) for parametrised names; adapters_overnight registers one.
 RESOLVERS: list = []

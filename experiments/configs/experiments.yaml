@@ -1155,3 +1155,60 @@ R1-scr-v:
   lf_obj: [distill, distill-patch, bandpred, maskpatch, consist, consist-anchor, distill+bandpred]
   lf_lr: [1.0e-5, 3.0e-5, 1.0e-4]
   lf_steps: 2000
+
+R4-ft:  # P4: which decorrelation? Gram-Schmidt reversed / random order, ZCA of RGB residuals, unit residuals; 10% labels
+        # (baselines: spectral-whiten E11, split-stem / timm E2, all 5 seeds)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten-rev, spectral-whiten-rand0, spectral-whiten-rand1, spectral-zca, spectral-residual-unit]
+  band_order: [native]
+  budget: [0.1]
+  seed: [0, 1, 2, 3, 4]
+  lr: from_E1
+  mode: finetune
+
+R4-fr:  # the same with the frozen network (baselines O-FR + O-FR5), learning rate as selected for spectral-whiten
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten-rev, spectral-whiten-rand0, spectral-whiten-rand1, spectral-zca, spectral-residual-unit]
+  band_order: [native]
+  budget: [0.1]
+  seed: [0, 1, 2, 3, 4]
+  lr: from:O-LRF+O-LRFb
+  select_as: {adapter: spectral-whiten}
+  mode: frozen
+
+R5-lrv:  # P5: ViT frozen adapters that picked the top of the grid (0.1): two higher rates
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [mlp-w32-d1, mlp-w128-d1, mlp-w32-d2, pseudo-rgb-init-rgb, pseudo-rgb-init-lda]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.3, 1.0]
+  mode: frozen
+
+R5-probe:  # P5: no-training probes with a head like Caleb's (40 values of C, 1e-6 to 1e4)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [rgb-only, timm-repeat, blend-pca, blend-pcaw]
+  band_order: [native, rgbnir]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: probe
+  probe_budgets: [1.0, 0.1]
+  probe_seeds: [0, 1, 2]
+  probe_l2: caleb
+
+R5-alt:  # P5: alternating schedule variants (learning rate as selected for the joint schedule, like O-FRalt)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, mlp-w32-d1, split-stem-extra]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: from:O-LRF+O-LRFb
+  select_as: {schedule: joint}
+  mode: frozen
+  schedule: [alternating-cont, alternating10]

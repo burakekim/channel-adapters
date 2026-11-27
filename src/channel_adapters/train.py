@@ -292,7 +292,11 @@ def probe(cfg: RunConfig, model, splits, ds: Dataset, models=None) -> dict:
             mu, sd = sub.x.mean(0, keepdim=True), sub.x.std(0, keepdim=True).clamp_min(1e-6)
             xtr, xva, xte = ((a - mu) / sd for a in (sub.x, feats["val"], feats["test"]))
             best = None
-            for l2 in (overnight.L2_FINE if cfg.probe_l2 == "fine" else (1e-4, 1e-3, 1e-2, 1e-1, 1.0)):   # small l2 = large C
+            if cfg.probe_l2 == "caleb":   # his head: 40 values of C in 1e-6..1e4; our loss is mean CE + l2/2 |w|^2, so l2 = 1/(C n)
+                grid = tuple(float(1 / (c * len(sub.y))) for c in np.logspace(-6, 4, 40))
+            else:
+                grid = overnight.L2_FINE if cfg.probe_l2 == "fine" else (1e-4, 1e-3, 1e-2, 1e-1, 1.0)
+            for l2 in grid:   # small l2 = large C
                 w, b = fit_logreg(xtr, sub.y, n_classes, l2)
                 va = ((xva @ w + b).argmax(1) == ys["val"]).float().mean().item()
                 if best is None or va > best[0]:

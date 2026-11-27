@@ -112,16 +112,19 @@ def set_head_from_logreg(model, fit) -> None:
 # training helpers
 # ----------------------------------------------------------------------------
 def _train_steps(model, params, steps, lr, train, cfg, augment, resize, rgb=None, band_dropout=None,
-                 loss_fn=None, weight_decay=None) -> list:
+                 loss_fn=None, weight_decay=None, shared=None) -> list:
     if not params or steps <= 0:
         return []
     on = {id(p) for p in params}
     for p in model.parameters():
         p.requires_grad_(id(p) in on)
-    opt = torch.optim.AdamW(params, lr=lr, weight_decay=cfg.weight_decay if weight_decay is None else weight_decay)
-    warm = max(1, round(cfg.lr_warmup_frac * steps))
-    sched = torch.optim.lr_scheduler.LambdaLR(
-        opt, lambda s: (s + 1) / warm if s < warm else 0.5 * (1 + math.cos(math.pi * (s - warm) / max(1, steps - warm))))
+    if shared is not None:                 # an optimizer and schedule that continue across calls
+        opt, sched = shared
+    else:
+        opt = torch.optim.AdamW(params, lr=lr, weight_decay=cfg.weight_decay if weight_decay is None else weight_decay)
+        warm = max(1, round(cfg.lr_warmup_frac * steps))
+        sched = torch.optim.lr_scheduler.LambdaLR(
+            opt, lambda s: (s + 1) / warm if s < warm else 0.5 * (1 + math.cos(math.pi * (s - warm) / max(1, steps - warm))))
     n = len(train.y)
     losses = []
     model.eval()
@@ -160,14 +163,24 @@ def frozen(cfg, model, splits, ds, features, augment, resize) -> dict:
         from .train import evaluate
         out["joint_head_val_acc"] = evaluate(model, val, cfg.img_size)
         out["joint_head_test_acc"] = evaluate(model, test, cfg.img_size)
-    elif cfg.schedule == "alternating":
-        rounds, per = 5, cfg.frozen_steps // 5
+    elif cfg.schedule in ("alternating", "alternating10", "alternating-cont"):
+        # alternating: 5 rounds, each a fresh optimizer with its own warmup and cosine (as overnight);
+        # alternating10: 10 rounds; alternating-cont: 5 rounds sharing one optimizer and one schedule
+        rounds = 10 if cfg.schedule == "alternating10" else 5
+        per = cfg.frozen_steps // rounds
+        shared = None
+        if cfg.schedule == "alternating-cont" and ad:
+            opt = torch.optim.AdamW(ad, lr=cfg.lr, weight_decay=cfg.weight_decay)
+            total, warm = per * rounds, max(1, round(cfg.lr_warmup_frac * per * rounds))
+            sched = torch.optim.lr_scheduler.LambdaLR(
+                opt, lambda s: (s + 1) / warm if s < warm else 0.5 * (1 + math.cos(math.pi * (s - warm) / max(1, total - warm))))
+            shared = (opt, sched)
         curve = []
         for r in range(rounds):
             fit = refit()
             set_head_from_logreg(model, fit)
             curve.append({"round": r, "val_acc": fit["val_acc"]})
-            _train_steps(model, ad, per, cfg.lr, train, cfg, augment, resize)
+            _train_steps(model, ad, per, cfg.lr, train, cfg, augment, resize, shared=shared)
         out["rounds"] = curve
     else:
         raise ValueError(cfg.schedule)
