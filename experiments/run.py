@@ -31,7 +31,19 @@ from channel_adapters.train import RunConfig, run  # noqa: E402
 CONFIGS = ROOT / "experiments" / "configs" / "experiments.yaml"
 RESULTS = ROOT / "results"
 LR_CHOICE = RESULTS / "lr_choice.json"
-GRID_KEYS = ("model", "adapter", "band_order", "budget", "seed", "lr")
+GRID_KEYS = ("dataset", "model", "adapter", "band_order", "budget", "seed", "lr", "mode")
+
+
+# Options of the second study have no E1 sweep of their own: they inherit the learning rate
+# selected for the option they modify (an optional `lr_mult` list in a block scales it).
+LR_PARENT = {
+    "split-stem-1conv": "split-stem", "rgb-exact-tiled": "timm-repeat", "rgb-scaled-zero": "split-stem",
+    "wavelength-eps0.03": "split-stem", "wavelength-eps0.1": "split-stem", "spectral-residual": "split-stem",
+    "spectral-residual-eps0": "split-stem", "spectral-residual-unit": "split-stem", "spectral-whiten": "split-stem",
+    "act-matched-timm": "timm-repeat", "act-matched-wavelength": "wavelength-init",
+    "index-stem": "split-stem", "log-timm": "timm-repeat", "log-split-stem": "split-stem",
+    "composite-stem": "split-stem", "composite-stem-g0.1": "split-stem",
+}
 
 
 def load_lr_choice() -> dict:
@@ -49,13 +61,17 @@ def expand(exp: str) -> list[RunConfig]:
         lists["lr"] = [None]
     lr_choice = load_lr_choice() if from_e1 else None
     runs = []
+    mults = block.get("lr_mult", [1.0])
     for values in itertools.product(*(lists[k] for k in GRID_KEYS)):
         kw = dict(zip(GRID_KEYS, values))
-        if kw["lr"] is None:
-            kw["lr"] = lr_choice[kw["model"]][kw["adapter"]]
-        kw.update({k: v for k, v in block.items() if k not in GRID_KEYS and k != "lr"})
+        kw.update({k: v for k, v in block.items() if k not in GRID_KEYS and k not in ("lr", "lr_mult")})
         kw.update(common)
-        runs.append(RunConfig(exp=exp, **kw))
+        if kw["lr"] is not None:
+            runs.append(RunConfig(exp=exp, **kw))
+            continue
+        base = lr_choice[kw["model"]][LR_PARENT.get(kw["adapter"], kw["adapter"])]
+        for m in mults:
+            runs.append(RunConfig(exp=exp, **{**kw, "lr": float(f"{base * m:.3g}")}))
     return runs
 
 

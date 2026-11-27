@@ -19,8 +19,8 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from .adapters import FIRST_LAYER_LR_MULT, adapt_model, first_layer_parameters
-from .data import Dataset, Split, band_orders, band_stats, load_dataset, subsample
+from .adapters import FIRST_LAYER_LR_MULT, NEEDS_CALIB, adapt_model, first_layer_parameters
+from .data import DN_OFFSET, Dataset, Split, band_orders, band_stats, load_dataset, subsample
 from .models import build_model, head_parameters
 
 LR_GRID = (1e-4, 3e-4, 1e-3, 3e-3)
@@ -36,13 +36,14 @@ class RunConfig:
     budget: float = 1.0
     seed: int = 0
     lr: float = 1e-3
-    mode: str = "finetune"              # or "probe"
+    mode: str = "finetune"              # "finetune", "stemtune" (backbone frozen: first layer + head) or "probe"
     epochs: int | None = None
     stage1_frac: float = 0.15           # adapter == "warmup": fraction of steps training only the first layer + head
     img_size: int = 128
     batch_size: int = 256
     weight_decay: float = 0.05
     lr_warmup_frac: float = 0.05        # linear learning-rate warmup, as a fraction of all steps
+    band_dropout: float = 0.0           # training only: each non-RGB band of each image is set to its mean with this probability
     probe_budgets: tuple[float, ...] = (1.0, 0.1, 0.01)
     probe_seeds: tuple[int, ...] = (0, 1, 2, 3, 4)
     exp: str = "dev"
@@ -51,6 +52,8 @@ class RunConfig:
     def run_id(self) -> str:
         parts = [self.dataset, self.model.split(".")[0], self.adapter, self.band_order,
                  f"b{self.budget:g}", f"s{self.seed}", f"lr{self.lr:g}", self.mode]
+        if self.band_dropout:
+            parts.append(f"bd{self.band_dropout:g}")
         if self.tag:
             parts.append(self.tag)
         return "_".join(parts)
@@ -72,8 +75,11 @@ def set_seed(seed: int) -> None:
 # ----------------------------------------------------------------------------
 # data on device
 # ----------------------------------------------------------------------------
-def prepare(ds: Dataset, order: list[int], device) -> tuple[dict[str, Split], list[int]]:
-    """Reorder bands, z-score with train statistics, move to ``device``."""
+def prepare(ds: Dataset, order: list[int], device) -> tuple[dict[str, Split], list[int], dict]:
+    """Reorder bands, z-score with train statistics, move to ``device``.
+
+    Also returns the per-band statistics used, for the options that need physical units back.
+    """
     mean, std = band_stats(ds.train)
     mean, std = mean[order], std[order].clamp_min(1e-6)
     out = {}
@@ -82,7 +88,15 @@ def prepare(ds: Dataset, order: list[int], device) -> tuple[dict[str, Split], li
         x = (s.x[:, order].float() - mean[None, :, None, None]) / std[None, :, None, None]
         out[name] = Split(x.to(device), s.y.to(device))
     rgb = [order.index(i) for i in ds.rgb_indices]  # positions of R,G,B in the new order
-    return out, rgb
+    return out, rgb, {"mean": mean, "std": std, "offset": DN_OFFSET[ds.name]}
+
+
+def calibration(train: Split, stats: dict, img_size: int, n: int = 2048, seed: int = 0) -> dict:
+    """Unlabeled training images for the options that look at data before training (all of the
+    training split, whatever the label budget: only the labels are scarce)."""
+    g = torch.Generator().manual_seed(seed)
+    idx = torch.randperm(len(train.y), generator=g)[:n]
+    return {"x": train.x[idx.to(train.x.device)].float().cpu(), "img_size": img_size, **stats}
 
 
 def augment(x: torch.Tensor) -> torch.Tensor:
@@ -131,7 +145,15 @@ def set_trainable(model, params_on) -> None:
         p.requires_grad_(id(p) in on)
 
 
-def finetune(cfg: RunConfig, model, splits, device) -> dict:
+def band_dropout(x: torch.Tensor, rgb, p: float) -> torch.Tensor:
+    """Set each non-RGB band of each image to its training mean (0 after z-scoring) with probability p,
+    as when a band is cloud-masked or missing."""
+    keep = (torch.rand(x.shape[0], x.shape[1], 1, 1, device=x.device) >= p).to(x.dtype)
+    keep[:, list(rgb)] = 1
+    return x * keep
+
+
+def finetune(cfg: RunConfig, model, splits, device, rgb=()) -> dict:
     train, val, test = splits["train"], splits["val"], splits["test"]
     n = len(train.y)
     steps_per_epoch = max(1, math.ceil(n / cfg.batch_size))
@@ -155,20 +177,26 @@ def finetune(cfg: RunConfig, model, splits, device) -> dict:
         else 0.5 * (1 + math.cos(math.pi * (s - warm_steps) / max(1, total_steps - warm_steps))))
 
     stage1 = cfg.adapter == "warmup"
-    if stage1:
+    stem_only = cfg.mode == "stemtune"
+    if stage1 or stem_only:
         set_trainable(model, first_layer_parameters(model) + head_parameters(model))
 
     curve, step, t0 = [], 0, time.time()
     for epoch in range(epochs):
-        model.train()
+        # stemtune: the frozen backbone stays in eval mode (BatchNorm statistics fixed); the first
+        # layer and the head have no BatchNorm or dropout, so eval mode changes nothing for them
+        model.train(not stem_only)
         perm = torch.randperm(n, device=device)
         running = 0.0
         for i in range(0, n, cfg.batch_size):
-            if stage1 and step >= stage1_steps:
+            if stage1 and not stem_only and step >= stage1_steps:
                 set_trainable(model, list(model.parameters()))
                 stage1 = False
             idx = perm[i:i + cfg.batch_size]
-            x = resize(augment(train.x[idx]), cfg.img_size)
+            x = augment(train.x[idx])
+            if cfg.band_dropout:
+                x = band_dropout(x, rgb, cfg.band_dropout)
+            x = resize(x, cfg.img_size)
             with torch.autocast("cuda", dtype=torch.bfloat16):
                 loss = F.cross_entropy(model(x), train.y[idx])
             opt.zero_grad(set_to_none=True)
@@ -247,18 +275,19 @@ def run(cfg: RunConfig, out_dir: Path | str = "results") -> dict:
     set_seed(cfg.seed)
     ds = load_dataset(cfg.dataset)
     order = band_orders(ds.bands)[cfg.band_order]
-    splits, rgb = prepare(ds, order, device)
-    if cfg.mode == "finetune":
+    splits, rgb, stats = prepare(ds, order, device)
+    calib = calibration(splits["train"], stats, cfg.img_size) if cfg.adapter in NEEDS_CALIB else None
+    if cfg.mode in ("finetune", "stemtune"):
         splits["train"] = subsample(splits["train"], cfg.budget, cfg.seed)
     model = build_model(cfg.model, num_classes=len(ds.classes), img_size=cfg.img_size)
-    adapt_model(model, cfg.adapter, n_bands=len(order), rgb=rgb, bands=[ds.bands[i] for i in order])
+    adapt_model(model, cfg.adapter, n_bands=len(order), rgb=rgb, bands=[ds.bands[i] for i in order], calib=calib)
     model.to(device)
 
     record = {"config": asdict(cfg), "run_id": cfg.run_id(), "git_sha": git_sha(),
               "bands": [ds.bands[i] for i in order], "rgb_positions": rgb,
               "n_train": int(len(splits["train"].y)), "device": torch.cuda.get_device_name(0) if device.type == "cuda" else "cpu"}
-    if cfg.mode == "finetune":
-        record.update(finetune(cfg, model, splits, device))
+    if cfg.mode in ("finetune", "stemtune"):
+        record.update(finetune(cfg, model, splits, device, rgb))
     elif cfg.mode == "probe":
         record.update(probe(cfg, model, splits, ds))
     else:

@@ -3,6 +3,7 @@ import math
 import pytest
 import timm
 import torch
+import torch.nn.functional as F
 from timm.models._manipulate import adapt_input_conv
 
 from channel_adapters.adapters import (
@@ -13,6 +14,16 @@ from channel_adapters.data import SBD_BANDS, EUROSAT_BANDS, RGB_NAMES, Split, su
 from channel_adapters.diagnostics import linear_cka
 
 MODELS = ["resnet50", "vit_small_patch16_224"]
+
+
+def fake_calib(n, img_size=64, seed=0):
+    """Correlated, positive 'reflectance' bands, z-scored as in train.prepare."""
+    g = torch.Generator().manual_seed(seed)
+    base = torch.rand(64, 1, 16, 16, generator=g) * 2000 + 1500
+    raw = base * (0.5 + torch.rand(1, n, 1, 1, generator=g)) + 100 * torch.randn(64, n, 16, 16, generator=g)
+    mean, std = raw.mean((0, 2, 3)), raw.std((0, 2, 3))
+    x = (raw - mean[None, :, None, None]) / std[None, :, None, None]
+    return {"x": x, "mean": mean, "std": std, "offset": 0.0, "img_size": img_size}
 
 
 @pytest.mark.parametrize("in_chans", [2, 4, 12, 13, 25])
@@ -46,7 +57,7 @@ def test_adapters_forward(name, adapter):
     model = build_model(name, num_classes=10, img_size=64, pretrained=False)
     n = 12
     rgb = [SBD_BANDS.index(b) for b in RGB_NAMES]
-    adapt_model(model, adapter, n_bands=n, rgb=rgb, bands=list(SBD_BANDS))
+    adapt_model(model, adapter, n_bands=n, rgb=rgb, bands=list(SBD_BANDS), calib=fake_calib(n))
     x = torch.randn(2, n, 64, 64)
     out = model(x)
     assert out.shape == (2, 10)
@@ -125,3 +136,186 @@ def test_stem_lr_param_groups():
     from channel_adapters.adapters import FIRST_LAYER_LR_MULT
     assert FIRST_LAYER_LR_MULT["stem-lr10"] == 10.0
     assert RunConfig(adapter="stem-lr10").adapter in ADAPTERS
+
+
+# ----------------------------------------------------------------------------
+# second study
+# ----------------------------------------------------------------------------
+FUNCTION_PRESERVING = ["split-stem", "split-stem-1conv", "index-stem", "composite-stem"]
+
+
+@pytest.mark.parametrize("name", MODELS)
+@pytest.mark.parametrize("adapter", FUNCTION_PRESERVING)
+def test_function_preserving_options_start_as_rgb_only(name, adapter):
+    torch.manual_seed(0)
+    rgb = [SBD_BANDS.index(b) for b in RGB_NAMES]
+    calib = fake_calib(12)
+    x = calib["x"][:2]
+    outs = {}
+    for a in ("rgb-only", adapter):
+        torch.manual_seed(1)
+        model = build_model(name, num_classes=10, img_size=64, pretrained=False).eval()
+        adapt_model(model, a, n_bands=12, rgb=rgb, bands=list(SBD_BANDS), calib=calib)
+        with torch.no_grad():
+            outs[a] = model(F.interpolate(x, size=64))
+    assert torch.allclose(outs["rgb-only"], outs[adapter], atol=1e-4)
+
+
+def test_split_stem_1conv_is_the_folded_split_stem():
+    torch.manual_seed(0)
+    rgb = [SBD_BANDS.index(b) for b in RGB_NAMES]
+    m1 = build_model("resnet50", num_classes=10, pretrained=False)
+    m2 = build_model("resnet50", num_classes=10, pretrained=False)
+    m2.load_state_dict(m1.state_dict())
+    adapt_model(m1, "split-stem", 12, rgb)
+    adapt_model(m2, "split-stem-1conv", 12, rgb)
+    with torch.no_grad():
+        first_layer_module(m1).extra.weight.normal_()
+        s = first_layer_module(m1)
+        folded = torch.zeros_like(first_layer_module(m2).weight)
+        folded[:, s.rgb_idx] = s.original.weight
+        folded[:, s.other_idx] = s.extra.weight
+        x = torch.randn(2, 12, 32, 32)
+        assert torch.allclose(s(x), F.conv2d(x, folded, None, 2, 3), atol=1e-4)
+
+
+def test_split_stem_ablations_weights():
+    torch.manual_seed(0)
+    rgb = [SBD_BANDS.index(b) for b in RGB_NAMES]
+    base = build_model("resnet50", num_classes=10, pretrained=False)
+    w3 = first_layer_module(base).weight.detach().clone()
+    for adapter in ("rgb-exact-tiled", "rgb-scaled-zero", "wavelength-eps0.1"):
+        m = build_model("resnet50", num_classes=10, pretrained=False)
+        first_layer_module(m).weight.data.copy_(w3)
+        adapt_model(m, adapter, 12, rgb, bands=list(SBD_BANDS))
+        w = first_layer_module(m).weight
+        scale = 3 / 12 if adapter == "rgb-scaled-zero" else 1.0
+        for j, pos in enumerate(rgb):
+            assert torch.allclose(w[:, pos], w3[:, j] * scale, atol=1e-6)
+        others = [i for i in range(12) if i not in rgb]
+        if adapter == "rgb-scaled-zero":
+            assert (w[:, others] == 0).all()
+        elif adapter == "rgb-exact-tiled":
+            assert torch.allclose(w[:, others], repeat_rescale(w3, 12)[:, others], atol=1e-6)
+        else:
+            from channel_adapters.adapters import kernel_by_wavelength
+            for i in others:
+                assert torch.allclose(w[:, i], 0.1 * w3[:, "RGB".index(kernel_by_wavelength(SBD_BANDS[i]))], atol=1e-6)
+
+
+def test_spectral_residual_decorrelates_extra_bands():
+    from channel_adapters.adapters import SpectralResidual
+    rgb = [SBD_BANDS.index(b) for b in RGB_NAMES]
+    calib = fake_calib(12)
+    m = build_model("resnet50", num_classes=10, pretrained=False)
+    adapt_model(m, "spectral-residual", 12, rgb, bands=list(SBD_BANDS), calib=calib)
+    stem = first_layer_module(m)
+    assert isinstance(stem, SpectralResidual)
+    seen = {}
+    stem.module.register_forward_pre_hook(lambda mod, inp: seen.setdefault("x", inp[0]))
+    with torch.no_grad():
+        stem(calib["x"])
+    x = seen["x"]
+    px = x.permute(1, 0, 2, 3).reshape(12, -1)
+    resid, colour = px[stem.other_idx], px[stem.rgb_idx]
+    assert (resid @ colour.T).abs().max() / px.shape[1] < 1e-3          # residuals are orthogonal to R, G, B
+    assert torch.allclose(x[:, stem.rgb_idx], calib["x"][:, stem.rgb_idx])  # R, G, B pass through
+
+
+@pytest.mark.parametrize("name", MODELS)
+def test_act_matched_matches_rgb_activation_scale(name):
+    rgb = [SBD_BANDS.index(b) for b in RGB_NAMES]
+    calib = fake_calib(12)
+    torch.manual_seed(0)
+    m = build_model(name, num_classes=10, img_size=64, pretrained=False)
+    old = first_layer_module(m)
+    x = F.interpolate(calib["x"][:64], size=64, mode="bilinear", align_corners=False)
+    with torch.no_grad():
+        ref = F.conv2d(x[:, rgb], old.weight, None, old.stride, old.padding).std((0, 2, 3))
+    adapt_model(m, "act-matched-timm", 12, rgb, bands=list(SBD_BANDS), calib=calib)
+    new = first_layer_module(m)
+    with torch.no_grad():
+        got = F.conv2d(x, new.weight, None, new.stride, new.padding).std((0, 2, 3))
+    assert torch.allclose(got, ref, rtol=0.05)
+
+
+def test_index_stem_computes_normalised_differences():
+    from channel_adapters.adapters import IndexStem, SPECTRAL_INDICES
+    rgb = [SBD_BANDS.index(b) for b in RGB_NAMES]
+    calib = fake_calib(12)
+    m = build_model("resnet50", num_classes=10, pretrained=False)
+    adapt_model(m, "index-stem", 12, rgb, bands=list(SBD_BANDS), calib=calib)
+    stem = first_layer_module(m)
+    assert isinstance(stem, IndexStem) and len(stem.a_idx) == len(SPECTRAL_INDICES)
+    raw = calib["x"][:4] * calib["std"][None, :, None, None] + calib["mean"][None, :, None, None]
+    a, b = SBD_BANDS.index("B08"), SBD_BANDS.index("B04")
+    ndvi = (raw[:, a] - raw[:, b]) / (raw[:, a] + raw[:, b])
+    got = stem.indices(calib["x"][:4])[:, 0] * stem.idx_std[0, 0] + stem.idx_mean[0, 0]
+    assert torch.allclose(got, ndvi, atol=1e-4)
+
+
+def test_log_input_starts_from_the_base_option():
+    rgb = [SBD_BANDS.index(b) for b in RGB_NAMES]
+    calib = fake_calib(12)
+    m = build_model("resnet50", num_classes=10, pretrained=False)
+    adapt_model(m, "log-split-stem", 12, rgb, bands=list(SBD_BANDS), calib=calib)
+    from channel_adapters.adapters import LogInput, SplitStem
+    stem = first_layer_module(m)
+    assert isinstance(stem, LogInput) and isinstance(stem.module, SplitStem)
+
+
+def test_band_dropout_keeps_rgb():
+    from channel_adapters.train import band_dropout
+    x = torch.ones(64, 12, 4, 4)
+    rgb = [3, 2, 1]
+    y = band_dropout(x, rgb, 0.5)
+    assert (y[:, rgb] == 1).all()
+    others = [i for i in range(12) if i not in rgb]
+    frac = (y[:, others, 0, 0] == 0).float().mean().item()
+    assert 0.35 < frac < 0.65
+
+
+def test_stemtune_freezes_the_backbone():
+    from channel_adapters.adapters import first_layer_parameters
+    from channel_adapters.models import head_parameters
+    from channel_adapters.train import set_trainable
+    m = build_model("resnet50", num_classes=10, pretrained=False)
+    adapt_model(m, "split-stem", 12, [3, 2, 1])
+    set_trainable(m, first_layer_parameters(m) + head_parameters(m))
+    on = {n for n, p in m.named_parameters() if p.requires_grad}
+    assert on == {"conv1.original.weight", "conv1.extra.weight", "fc.weight", "fc.bias"}
+
+
+@pytest.mark.parametrize("adapter", ["spectral-residual-unit", "spectral-whiten"])
+def test_spectral_transforms(adapter):
+    from channel_adapters.adapters import SpectralTransform
+    rgb = [SBD_BANDS.index(b) for b in RGB_NAMES]
+    calib = fake_calib(12)
+    m = build_model("resnet50", num_classes=10, pretrained=False)
+    adapt_model(m, adapter, 12, rgb, bands=list(SBD_BANDS), calib=calib)
+    stem = first_layer_module(m)
+    assert isinstance(stem, SpectralTransform)
+    px = calib["x"].permute(1, 0, 2, 3).reshape(12, -1)
+    y = stem.t @ px
+    others = [i for i in range(12) if i not in rgb]
+    assert torch.allclose(y[rgb], px[rgb], atol=1e-5)
+    cross = (y[others] @ px[rgb].T) / px.shape[1]
+    assert cross.abs().max() < 1e-3                                  # orthogonal to R, G, B
+    if adapter == "spectral-whiten":
+        c = (y[others] @ y[others].T) / px.shape[1]
+        assert (c - torch.diag(torch.diag(c))).abs().max() < 1e-3    # and to each other
+    else:
+        assert torch.allclose(y[others].std(1), torch.ones(len(others)), atol=1e-3)
+
+
+def test_spectral_residual_eps0_starts_as_rgb_only():
+    rgb = [SBD_BANDS.index(b) for b in RGB_NAMES]
+    calib = fake_calib(12)
+    outs = {}
+    for a in ("rgb-only", "spectral-residual-eps0"):
+        torch.manual_seed(1)
+        model = build_model("resnet50", num_classes=10, pretrained=False).eval()
+        adapt_model(model, a, 12, rgb, bands=list(SBD_BANDS), calib=calib)
+        with torch.no_grad():
+            outs[a] = model(calib["x"][:2])
+    assert torch.allclose(outs["rgb-only"], outs["spectral-residual-eps0"], atol=1e-4)

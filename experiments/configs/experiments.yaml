@@ -77,3 +77,156 @@ E4p:  # EuroSAT linear probe
   seed: [0]
   lr: [0.0]
   mode: probe
+
+# ---------------------------------------------------------------------------
+# Second study: a testbed with headroom, then options that try to beat timm.
+# ---------------------------------------------------------------------------
+
+E6:  # go/no-go for So2Sat LCZ42 (GEO-Bench m-so2sat, S2 only): full fine-tune, learning rates from E1
+  dataset: so2sat
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, rgb-only, split-stem, wavelength-init]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2, 3, 4]   # 986 test images: the seed-to-seed standard deviation reaches 1.8 points
+  lr: from_E1
+  mode: finetune
+
+E6s:  # stemtune (backbone frozen, first layer + head trained): learning-rate sweep, seed 0
+  dataset: [sbd, so2sat]
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, rgb-only, split-stem]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [1.0e-3, 3.0e-3, 1.0e-2]
+  mode: stemtune
+
+E7:  # split-stem taken apart (single-conv initialisations), Similar-but-Different, as E2
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [split-stem-1conv, rgb-exact-tiled, rgb-scaled-zero]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [0, 1, 2, 3, 4]
+  lr: from_E1
+  mode: finetune
+
+E8a:  # screening of the new options: Similar-but-Different at 10% and 1% of labels, 3 seeds,
+      # learning rate inherited from the parent option (LR_PARENT in run.py); baselines are in E2
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [wavelength-eps0.03, wavelength-eps0.1, spectral-residual, act-matched-timm, act-matched-wavelength,
+            index-stem, log-timm, log-split-stem, composite-stem, composite-stem-g0.1]
+  band_order: [native]
+  budget: [0.1, 0.01]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+
+E8b:  # screening on So2Sat, full fine-tune, 5 seeds (baselines in E6)
+  dataset: so2sat
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [split-stem-1conv, rgb-exact-tiled, rgb-scaled-zero, wavelength-eps0.03, wavelength-eps0.1,
+            spectral-residual, act-matched-timm, act-matched-wavelength, index-stem, log-timm, log-split-stem,
+            composite-stem, composite-stem-g0.1]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2, 3, 4]
+  lr: from_E1
+  mode: finetune
+
+E8c:  # screening with the backbone frozen (stemtune); 1e-3 has the best mean validation accuracy
+      # in E6s for both models (averaged over both datasets and the three options swept)
+  dataset: [sbd, so2sat]
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, rgb-only, split-stem, wavelength-init,
+            split-stem-1conv, rgb-exact-tiled, rgb-scaled-zero, wavelength-eps0.03, wavelength-eps0.1,
+            spectral-residual, act-matched-timm, act-matched-wavelength, index-stem, log-timm, log-split-stem,
+            composite-stem, composite-stem-g0.1]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: [1.0e-3]
+  mode: stemtune
+
+E9a:  # what spectral-residual does: zero start, unit-variance residuals, full Gram-Schmidt (fine-tune, 3 seeds)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-residual-eps0, spectral-residual-unit, spectral-whiten]
+  band_order: [native]
+  budget: [0.1, 0.01]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+
+E9b:  # the same variants with the backbone frozen
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-residual-eps0, spectral-residual-unit, spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: [1.0e-3]
+  mode: stemtune
+
+E10:  # confirmation of spectral-residual on Similar-but-Different, 5 seeds, every budget (baselines in E2)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-residual]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [0, 1, 2, 3, 4]
+  lr: from_E1
+  mode: finetune
+
+E10lr:  # local learning-rate check for spectral-residual: parent rate x 0.3 and x 3, full budget, seed 0
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-residual]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: from_E1
+  lr_mult: [0.3, 3.0]
+  mode: finetune
+
+E10s:  # confirmation with the backbone frozen, 5 seeds
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, split-stem, rgb-exact-tiled, spectral-residual]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2, 3, 4]
+  lr: [1.0e-3]
+  mode: stemtune
+
+E11:  # confirmation of spectral-whiten, 5 seeds: Similar-but-Different every budget, and So2Sat
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [0, 1, 2, 3, 4]
+  lr: from_E1
+  mode: finetune
+
+E11so:
+  dataset: so2sat
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten, spectral-residual-eps0]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2, 3, 4]
+  lr: from_E1
+  mode: finetune
+
+E11s:  # frozen backbone, 5 seeds
+  dataset: [sbd, so2sat]
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2, 3, 4]
+  lr: [1.0e-3]
+  mode: stemtune

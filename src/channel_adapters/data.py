@@ -28,6 +28,9 @@ DATA_ROOT = Path(os.environ.get("CHADAPT_DATA", Path.home() / ".cache" / "channe
 SBD_BANDS = ("B01", "B02", "B03", "B04", "B05", "B06", "B07", "B08", "B8A", "B09", "B11", "B12")
 EUROSAT_BANDS = ("B01", "B02", "B03", "B04", "B05", "B06", "B07", "B08", "B09", "B10", "B11", "B12", "B8A")
 RGB_NAMES = ("B04", "B03", "B02")  # red, green, blue
+# Digital number of zero reflectance. Similar-but-Different is L2A from processing baseline 04.00 on,
+# which adds 1000 (its lowest values sit just above 1000 in every band); EuroSAT (L1C) and m-so2sat do not.
+DN_OFFSET = {"sbd": 1000.0, "eurosat": 0.0, "so2sat": 0.0}
 
 SBD_CLASSES = (
     "Bare_sparse_veg", "Built-up", "Cropland", "Grassland", "Herbaceous_wetland",
@@ -122,9 +125,80 @@ def _build_eurosat(cache: Path) -> None:
 
 
 # ----------------------------------------------------------------------------
+# So2Sat LCZ42 (GEO-Bench m-so2sat, Sentinel-2 bands only)
+# ----------------------------------------------------------------------------
+class _AnyObject:
+    """Stands in for geobench's classes when unpickling a sample's metadata."""
+
+    def __init__(self, *args, **kwargs):
+        pass
+
+    def __setstate__(self, state):
+        self.__dict__.update(state if isinstance(state, dict) else {})
+
+
+def _so2sat_label(attrs) -> int:
+    import pickle
+
+    class Unpickler(pickle.Unpickler):
+        def find_class(self, module, name):
+            return _AnyObject if module.startswith("geobench") else super().find_class(module, name)
+
+    raw = attrs["pickle"]
+    raw = raw if isinstance(raw, bytes) else raw.encode("latin1")
+    if raw[:2] in (b'b"', b"b'"):  # geobench stores repr(bytes) as a string
+        import ast
+        raw = ast.literal_eval(raw.decode("latin1"))
+    return int(Unpickler(io.BytesIO(raw)).load()["label"])
+
+
+def _build_so2sat(cache: Path) -> None:
+    import h5py
+    from huggingface_hub import hf_hub_download
+    import zipfile
+
+    raw = DATA_ROOT / "so2sat_raw"
+    folder = raw / "classification_v1.0" / "m-so2sat"
+    if not (folder / "default_partition.json").exists():
+        z = hf_hub_download("recursix/geo-bench-1.0", "classification_v1.0/m-so2sat.zip",
+                            repo_type="dataset", local_dir=raw)
+        with zipfile.ZipFile(z) as f:
+            f.extractall(raw / "classification_v1.0")
+    partition = json.loads((folder / "default_partition.json").read_text())
+    keys = [_SO2SAT_KEYS[b] for b in SO2SAT_BANDS]
+    cache.mkdir(parents=True, exist_ok=True)
+    for split, name in (("train", "train"), ("val", "valid"), ("test", "test")):
+        xs, ys = [], []
+        for sid in partition[name]:
+            with h5py.File(folder / f"{sid}.hdf5", "r") as f:
+                # reflectance in [0, ~2] -> digital numbers x 10000, as in the other Sentinel-2 datasets
+                x = np.stack([f[k][()] for k in keys])
+                xs.append(np.clip(np.round(x * 10000), 0, 65535).astype(np.uint16))
+                ys.append(_so2sat_label(f.attrs))
+        np.save(cache / f"{split}_x.npy", np.stack(xs))
+        np.save(cache / f"{split}_y.npy", np.asarray(ys, dtype=np.int64))
+    (cache / "classes.json").write_text(json.dumps(list(SO2SAT_CLASSES)))
+
+
+SO2SAT_BANDS = ("B02", "B03", "B04", "B05", "B06", "B07", "B08", "B8A", "B11", "B12")
+_SO2SAT_KEYS = {
+    "B02": "02 - Blue", "B03": "03 - Green", "B04": "04 - Red", "B05": "05 - Vegetation Red Edge",
+    "B06": "06 - Vegetation Red Edge", "B07": "07 - Vegetation Red Edge", "B08": "08 - NIR",
+    "B8A": "08A - Vegetation Red Edge", "B11": "11 - SWIR", "B12": "12 - SWIR",
+}
+SO2SAT_CLASSES = (
+    "Compact high rise", "Compact mid rise", "Compact low rise", "Open high rise", "Open mid rise",
+    "Open low rise", "Lightweight low rise", "Large low rise", "Sparsely built", "Heavy industry",
+    "Dense trees", "Scattered trees", "Bush, scrub", "Low plants", "Bare rock or paved",
+    "Bare soil or sand", "Water",
+)
+
+
+# ----------------------------------------------------------------------------
 # public
 # ----------------------------------------------------------------------------
-_BUILDERS = {"sbd": (_build_sbd, SBD_BANDS), "eurosat": (_build_eurosat, EUROSAT_BANDS)}
+_BUILDERS = {"sbd": (_build_sbd, SBD_BANDS), "eurosat": (_build_eurosat, EUROSAT_BANDS),
+             "so2sat": (_build_so2sat, SO2SAT_BANDS)}
 
 
 def load_dataset(name: str) -> Dataset:

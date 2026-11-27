@@ -10,3 +10,4 @@ posts/**/*.html
 /data/
 
 **/*.quarto_ipynb
+results/*/*.json
