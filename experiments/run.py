@@ -65,6 +65,8 @@ SELECT_KEYS = ("dataset", "model", "adapter", "band_order", "mode", "schedule", 
 
 
 def lr_parent(adapter: str) -> str:
+    if adapter.startswith("mv-"):
+        return "timm-repeat"
     if adapter in LR_PARENT:
         return LR_PARENT[adapter]
     if adapter.startswith("mlp-"):

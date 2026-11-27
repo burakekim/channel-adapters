@@ -30,7 +30,7 @@ EUROSAT_BANDS = ("B01", "B02", "B03", "B04", "B05", "B06", "B07", "B08", "B09", 
 RGB_NAMES = ("B04", "B03", "B02")  # red, green, blue
 # Digital number of zero reflectance. Similar-but-Different is L2A from processing baseline 04.00 on,
 # which adds 1000 (its lowest values sit just above 1000 in every band); EuroSAT (L1C) and m-so2sat do not.
-DN_OFFSET = {"sbd": 1000.0, "eurosat": 0.0, "so2sat": 0.0}
+DN_OFFSET = {"sbd": 1000.0, "eurosat": 0.0, "so2sat": 0.0, "so2sat-lcz": 0.0}
 
 SBD_CLASSES = (
     "Bare_sparse_veg", "Built-up", "Cropland", "Grassland", "Herbaceous_wetland",
@@ -195,10 +195,61 @@ SO2SAT_CLASSES = (
 
 
 # ----------------------------------------------------------------------------
+# So2Sat LCZ42, official splits (Hugging Face zhu-xlab/So2Sat-LCZ42, v4)
+# ----------------------------------------------------------------------------
+SO2SAT_FULL_N = {"train": 50_000, "val": 5_000, "pool": 150_000}
+
+
+def _stratified(y: np.ndarray, n: int, seed: int, exclude=None) -> np.ndarray:
+    """Indices of a class-proportional sample of n from labels y (optionally excluding some indices)."""
+    rng = np.random.default_rng(seed)
+    allowed = np.ones(len(y), bool)
+    if exclude is not None:
+        allowed[exclude] = False
+    idx = []
+    for c in np.unique(y):
+        members = np.flatnonzero((y == c) & allowed)
+        k = int(round(n * len(members) / allowed.sum()))
+        idx.append(rng.choice(members, size=min(k, len(members)), replace=False))
+    return np.sort(np.concatenate(idx))
+
+
+def _read_sen2(h, idx) -> np.ndarray:
+    out = []
+    for i in range(0, len(idx), 4096):            # h5py needs increasing indices; read in blocks
+        x = h["sen2"][idx[i:i + 4096]]            # (n, 32, 32, 10) reflectance, float64
+        out.append(np.clip(np.round(x * 10000), 0, 65535).astype(np.uint16).transpose(0, 3, 1, 2))
+    return np.concatenate(out)
+
+
+def _build_so2sat_full(cache: Path) -> None:
+    import h5py
+    raw = DATA_ROOT / "so2sat_official" / "v4"
+    cache.mkdir(parents=True, exist_ok=True)
+    with h5py.File(raw / "testing.h5", "r") as h:          # official test: eastern halves of 10 held-out cities
+        np.save(cache / "test_x.npy", _read_sen2(h, np.arange(len(h["label"]))))
+        np.save(cache / "test_y.npy", h["label"][:].argmax(1).astype(np.int64))
+    with h5py.File(raw / "validation.h5", "r") as h:       # official validation: western halves of the same cities
+        y = h["label"][:].argmax(1)
+        idx = _stratified(y, SO2SAT_FULL_N["val"], seed=0)
+        np.save(cache / "val_x.npy", _read_sen2(h, idx))
+        np.save(cache / "val_y.npy", y[idx].astype(np.int64))
+    with h5py.File(raw / "training.h5", "r") as h:         # 42 training cities
+        y = h["label"][:].argmax(1)
+        idx = _stratified(y, SO2SAT_FULL_N["train"], seed=0)
+        np.save(cache / "train_x.npy", _read_sen2(h, idx))
+        np.save(cache / "train_y.npy", y[idx].astype(np.int64))
+        pool = np.sort(np.random.default_rng(1).choice(np.setdiff1d(np.arange(len(y)), idx), SO2SAT_FULL_N["pool"],
+                                                       replace=False))
+        np.save(cache / "pool_x.npy", _read_sen2(h, pool))      # unlabeled pool for the label-free phase
+    (cache / "classes.json").write_text(json.dumps(list(SO2SAT_CLASSES)))
+
+
+# ----------------------------------------------------------------------------
 # public
 # ----------------------------------------------------------------------------
 _BUILDERS = {"sbd": (_build_sbd, SBD_BANDS), "eurosat": (_build_eurosat, EUROSAT_BANDS),
-             "so2sat": (_build_so2sat, SO2SAT_BANDS)}
+             "so2sat": (_build_so2sat, SO2SAT_BANDS), "so2sat-lcz": (_build_so2sat_full, SO2SAT_BANDS)}
 
 
 def load_dataset(name: str) -> Dataset:

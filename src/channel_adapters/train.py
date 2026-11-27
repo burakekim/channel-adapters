@@ -346,7 +346,14 @@ def run_labelfree(cfg, ds, model, original, splits, full_train, rgb, device, xdi
 
 
 def load_pool(cfg, ds, device):
-    raise NotImplementedError(f"unlabeled pool {cfg.lf_pool!r}")
+    """A larger unlabeled pool for the label-free phase, z-scored with the training split's statistics."""
+    from .data import DATA_ROOT
+    f = DATA_ROOT / ds.name / f"{cfg.lf_pool}_x.npy"
+    if not f.exists():
+        raise FileNotFoundError(f"no unlabeled pool {f}")
+    mean, std = band_stats(ds.train)
+    x = torch.from_numpy(np.load(f).astype(np.float32))
+    return ((x - mean[None, :, None, None]) / std.clamp_min(1e-6)[None, :, None, None]).to(device)
 
 
 def run(cfg: RunConfig, out_dir: Path | str = "results") -> dict:
@@ -372,6 +379,9 @@ def run(cfg: RunConfig, out_dir: Path | str = "results") -> dict:
     def make(adapter):
         m = build_model(cfg.model, num_classes=len(ds.classes), img_size=cfg.img_size)
         original = copy.deepcopy(first_layer_module(m))
+        if adapter.startswith("mv-"):
+            from .adapters_overnight import build_multiview
+            return build_multiview(adapter, m, len(order), rgb, bands, len(ds.classes)).to(device), original.to(device)
         adapt_model(m, adapter, n_bands=len(order), rgb=rgb, bands=bands, calib=calib)
         return m.to(device), original.to(device)
 
@@ -389,7 +399,8 @@ def run(cfg: RunConfig, out_dir: Path | str = "results") -> dict:
         if cfg.mode.startswith("lora"):
             overnight.inject_lora(model, int(cfg.mode[len("lora"):]))
             model.to(device)
-        record["diag_init"] = overnight.first_layer_diag(model, original, xdiag, rgb)
+        if not cfg.adapter.startswith("mv-"):
+            record["diag_init"] = overnight.first_layer_diag(model, original, xdiag, rgb)
         if cfg.lf_obj:
             record.update(run_labelfree(cfg, ds, model, original, splits, full_train, rgb, device, xdiag))
             if cfg.mode == "lfonly":
@@ -417,7 +428,7 @@ def run(cfg: RunConfig, out_dir: Path | str = "results") -> dict:
             record["n_trainable_params"] = record["n_adapter_params"] + int(sum(p.numel() for p in head_parameters(model)))
         else:
             raise ValueError(cfg.mode)
-        if cfg.mode != "probe":
+        if cfg.mode not in ("probe",) and not cfg.adapter.startswith("mv-"):
             record["diag_final"] = overnight.first_layer_diag(model, original, xdiag, rgb)
     record["wall_time_s"] = time.time() - t_start
 

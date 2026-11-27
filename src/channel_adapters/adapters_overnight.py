@@ -489,3 +489,69 @@ def adapter_parameters(model: nn.Module) -> list:
     if hasattr(stem, "adapter_parameters"):
         return list(stem.adapter_parameters())
     return list(stem.parameters())
+
+
+# ----------------------------------------------------------------------------
+# round 3: several composites through one shared backbone, trained
+# ----------------------------------------------------------------------------
+class ViewStack(nn.Module):
+    """K 1x1 projections N -> 3 (one per view), fixed (buffers) or learned (parameters)."""
+
+    def __init__(self, mats: Sequence[torch.Tensor], learned: bool):
+        super().__init__()
+        self.learned = learned
+        stacked = torch.stack([m.float() for m in mats])            # (K, 3, N)
+        if learned:
+            self.p = nn.Parameter(stacked)
+        else:
+            self.register_buffer("p", stacked)
+
+    def views(self, x):
+        """(B, N, H, W) -> (K*B, 3, H, W), views stacked along the batch."""
+        v = torch.einsum("kcn,bnhw->kbchw", self.p.to(x.dtype), x)
+        return v.reshape(-1, *v.shape[2:])
+
+    def adapter_parameters(self):
+        return [self.p] if self.learned else []
+
+
+class MultiViewNet(nn.Module):
+    """The RGB-pretrained backbone on K composites of the same image; pooled embeddings concatenated (or
+    averaged) and classified by one linear head. Costs K forward passes per image."""
+
+    def __init__(self, backbone: nn.Module, stack: ViewStack, num_classes: int, agg: str):
+        super().__init__()
+        self.backbone = backbone
+        self.views = stack
+        self.agg = agg
+        k = stack.p.shape[0]
+        dim = backbone.num_features
+        self.k = k
+        self.num_features = dim * k if agg == "concat" else dim
+        self.head = nn.Linear(self.num_features, num_classes)
+        self.pretrained_cfg = {"first_conv": "views"}
+
+    def forward_features(self, x):
+        b = x.shape[0]
+        f = self.backbone.forward_head(self.backbone.forward_features(self.views.views(x)), pre_logits=True)
+        f = f.reshape(self.k, b, -1)
+        return f.permute(1, 0, 2).reshape(b, -1) if self.agg == "concat" else f.mean(0)
+
+    def forward_head(self, f, pre_logits: bool = False):
+        return f if pre_logits else self.head(f)
+
+    def forward(self, x):
+        return self.head(self.forward_features(x))
+
+    def get_classifier(self):
+        return self.head
+
+
+def build_multiview(name: str, backbone: nn.Module, n_bands: int, rgb, bands, num_classes: int) -> MultiViewNet:
+    """mv-<concat|mean>-<fixed|learned>[-<composite>+<composite>...] (default natural+cir+swirc+agri)."""
+    parts = name.split("-", 3)
+    agg, kind = parts[1], parts[2]
+    comps = parts[3].split("+") if len(parts) > 3 else ["natural", "cir", "swirc", "agri"]
+    mats = [blend_matrix(c, n_bands, rgb, bands, None) for c in comps]
+    backbone.reset_classifier(0)
+    return MultiViewNet(backbone, ViewStack(mats, learned=(kind == "learned")), num_classes, agg)
