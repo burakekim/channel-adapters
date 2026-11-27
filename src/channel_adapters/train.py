@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import math
 import subprocess
 import time
@@ -294,6 +295,9 @@ def probe(cfg: RunConfig, model, splits, ds: Dataset, models=None) -> dict:
 # ----------------------------------------------------------------------------
 def run(cfg: RunConfig, out_dir: Path | str = "results") -> dict:
     t_start = time.time()
+    if not torch.cuda.is_available() and not os.environ.get("CHADAPT_ALLOW_CPU"):
+        # one overnight sweep run landed on a node without a usable GPU and ran 2.7 hours on the CPU
+        raise RuntimeError("no CUDA device; set CHADAPT_ALLOW_CPU=1 to run on the CPU anyway")
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     set_seed(cfg.seed)
     ds = load_dataset(cfg.dataset)
