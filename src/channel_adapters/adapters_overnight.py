@@ -131,6 +131,11 @@ def blend_matrix(spec: str, n_bands: int, rgb: Sequence[int], bands: Sequence[st
                 if b in bands:
                     code[bands.index(b)] = str(c)
         return group_blend("".join(code))
+    if spec.startswith("sel:"):                      # sel:i-j-k, bands i, j, k (positions) shown as R, G, B
+        p = torch.zeros(3, n_bands)
+        for c, b in enumerate(int(v) for v in spec[4:].split("-")):
+            p[c, b] = 1.0
+        return p
     if spec in COMPOSITES3:
         p = torch.zeros(3, n_bands)
         for c, b in enumerate(COMPOSITES3[spec]):
