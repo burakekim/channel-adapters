@@ -772,3 +772,77 @@ O-Ep:  # EuroSAT check on the frozen, no-training winners
   probe_budgets: [1.0, 0.1]
   probe_seeds: [0, 1, 2]
   probe_l2: fine
+
+# Wave 3 (2026-11-27, ~03:00)
+O-I2ft-dino:  # other checkpoint families: full fine-tune, learning rate selected per option in O-LRI-*
+  dataset: sbd
+  model: [vit_small_patch14_dinov2.lvd142m]
+  adapter: [timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRI-dino
+  mode: [finetune]
+  img_size: 126
+
+O-I2ft-cnx:
+  dataset: sbd
+  model: [convnext_tiny.fb_in1k]
+  adapter: [timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRI-cnx
+  mode: [finetune]
+
+O-I2fr-dino:  # frozen protocol
+  dataset: sbd
+  model: [vit_small_patch14_dinov2.lvd142m]
+  adapter: [timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRFI-dino
+  mode: frozen
+  img_size: 126
+
+O-I2fr-cnx:
+  dataset: sbd
+  model: [convnext_tiny.fb_in1k]
+  adapter: [timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRFI-cnx
+  mode: frozen
+
+O-FRlf:  # late fusion, frozen protocol, main
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [late-fusion]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRFlf
+  mode: frozen
+
+O-Efr:  # EuroSAT check on the frozen-adapter winners (learning rates as selected on Similar-but-Different)
+  dataset: eurosat
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, split-stem, split-stem-extra, mlp-w32-d1, spectral-whiten, spectral-residual]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: from:O-LRF+O-LRFb
+  select_as: {dataset: sbd}
+  mode: frozen
+
+O-Eft:  # EuroSAT check on the fine-tune winner (timm-repeat and split-stem are in E4)
+  dataset: eurosat
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2, 3, 4]
+  lr: from_E1
+  mode: finetune
