@@ -77,8 +77,9 @@ _SWEEPS: dict = {}
 
 
 def _sweep_records(sweep: str) -> list:
+    """Records of one sweep experiment, or of several joined by '+'."""
     if sweep not in _SWEEPS:
-        _SWEEPS[sweep] = [json.loads(f.read_text()) for f in (RESULTS / sweep).glob("*.json")]
+        _SWEEPS[sweep] = [json.loads(f.read_text()) for s in sweep.split("+") for f in (RESULTS / s).glob("*.json")]
     return _SWEEPS[sweep]
 
 
