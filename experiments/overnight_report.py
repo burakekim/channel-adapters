@@ -66,6 +66,8 @@ def method_name(c: dict) -> str:
         name = f"{c['mode']}: {name}"
     if c.get("band_dropout"):
         name += f" +band-dropout{c['band_dropout']:g}"
+    if c.get("tag"):
+        name += f" [{c['tag']}]"
     if c.get("band_order", "native") != "native":
         name += f" ({c['band_order']})"
     return name
