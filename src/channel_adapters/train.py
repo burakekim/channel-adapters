@@ -371,7 +371,13 @@ def run(cfg: RunConfig, out_dir: Path | str = "results") -> dict:
     bands = [ds.bands[i] for i in order]
     splits, rgb, stats = prepare(ds, order, device)
     full_train = splits["train"]
-    if cfg.mode not in ("probe", "bnstat"):
+    seg = cfg.mode.startswith("seg")
+    if seg:
+        if cfg.budget < 1.0:   # masks as labels: subsample whole patches
+            g = torch.Generator().manual_seed(cfg.seed)
+            keep = torch.randperm(len(full_train.y), generator=g)[: max(1, round(cfg.budget * len(full_train.y)))]
+            splits["train"] = Split(full_train.x[keep.to(full_train.x.device)], full_train.y[keep.to(full_train.y.device)])
+    elif cfg.mode not in ("probe", "bnstat"):
         splits["train"] = subsample(splits["train"], cfg.budget, cfg.seed)
     # unlabeled images from the whole training split; labelled ones only from the labelled subset
     calib = calibration(full_train, stats, cfg.img_size)
@@ -382,7 +388,7 @@ def run(cfg: RunConfig, out_dir: Path | str = "results") -> dict:
         src_splits, _, src_stats = prepare(src, src_order, device)
         calib["x"] = calibration(src_splits["train"], src_stats, cfg.img_size)["x"]
         del src_splits
-    lab = subsample(full_train, cfg.budget if cfg.mode not in ("probe", "bnstat") else 1.0, cfg.seed)
+    lab = full_train if seg else subsample(full_train, cfg.budget if cfg.mode not in ("probe", "bnstat") else 1.0, cfg.seed)
     li = torch.randperm(len(lab.y), generator=torch.Generator().manual_seed(0))[:2048]
     calib["labeled_x"], calib["labeled_y"] = lab.x[li.to(lab.x.device)].float().cpu(), lab.y[li.to(lab.y.device)].cpu()
 
@@ -422,7 +428,11 @@ def run(cfg: RunConfig, out_dir: Path | str = "results") -> dict:
         if cfg.calib_mode:
             record.update(overnight.calibrate(cfg, model, original, full_train.x, rgb, augment, resize))
             record["diag_calibrated"] = overnight.first_layer_diag(model, original, xdiag, rgb)
-        if cfg.mode in ("finetune", "stemtune") or overnight.is_partial(cfg.mode):
+        if seg:
+            from .segment import SegModel, train_seg
+            segm = SegModel(model, len(order), cfg.img_size).to(device)
+            record.update(train_seg(cfg, segm, splits, device))
+        elif cfg.mode in ("finetune", "stemtune") or overnight.is_partial(cfg.mode):
             record.update(finetune(cfg, model, splits, device, rgb))
             trainable = (first_layer_parameters(model) + head_parameters(model) if cfg.mode == "stemtune"
                          else overnight.partial_parameters(model, cfg.mode) if overnight.is_partial(cfg.mode)
@@ -438,7 +448,7 @@ def run(cfg: RunConfig, out_dir: Path | str = "results") -> dict:
             record["n_trainable_params"] = record["n_adapter_params"] + int(sum(p.numel() for p in head_parameters(model)))
         else:
             raise ValueError(cfg.mode)
-        if cfg.mode not in ("probe",) and not cfg.adapter.startswith("mv-"):
+        if cfg.mode not in ("probe",) and not cfg.adapter.startswith("mv-") and not seg:
             record["diag_final"] = overnight.first_layer_diag(model, original, xdiag, rgb)
     record["wall_time_s"] = time.time() - t_start
 

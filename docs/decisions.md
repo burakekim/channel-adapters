@@ -44,3 +44,21 @@ Dated design decisions that are not derivable from the code. Newest last.
 - **Screening outcome (E7-E9).** The split-stem ablation (E7) shows that what costs timm's default is shrinking the R, G, B kernels by 3/N: `rgb-exact-tiled` (unscaled R, G, B, timm's tiling elsewhere) matches `split-stem`, while `rgb-scaled-zero` does not. Physical priors added without changing the start function (`index-stem`, `composite-stem*`, `log-*`, `act-matched-*`, `wavelength-eps*`) do not beat `split-stem`. Decorrelating the extra bands does: `spectral-residual` (residuals on R, G, B) and, more so, `spectral-whiten` (Gram-Schmidt in wavelength order, so each band keeps only what R, G, B and the shorter extra bands do not explain). The decorrelation, not the epsilon start, is what helps (`spectral-residual-eps0` performs the same as `spectral-residual`).
 - **Confirmed (E10, E11; 5 seeds, paired 95% intervals).** On Similar-but-Different, `spectral-whiten` beats timm's default in all eight settings (fine-tune at 100/10/1% labels and stemtune, both models): +1.4 and +2.7 points with all labels, +3.8 and +7.5 at 10%, +2.8 and +4.2 at 1%, +4.3 and +3.1 frozen (ResNet-50, ViT-S/16). It also beats `split-stem` in seven of eight. On So2Sat no option separates from timm's default (intervals of 2-5 points); `spectral-whiten`'s point estimates are positive in all four settings.
 - **Not tuned.** New options use the parent's learning rate. For `spectral-residual` on the ResNet, E10lr gives a higher validation accuracy at 0.3x the rate, so the gains above may be conservative.
+
+## 2026-11-27: round 3 (plan in docs/round3_plan.md)
+
+- **So2Sat with official splits.** `so2sat-lcz`: Hugging Face `zhu-xlab/So2Sat-LCZ42` v4. Test = `testing.h5`
+  (24,188 images, eastern halves of 10 held-out cities); validation = a stratified 5k of `validation.h5`
+  (western halves of the same cities); training = a stratified 50k of `training.h5` (352k, 42 other cities), plus a
+  disjoint random 150k of `training.h5` as an unlabeled pool (`pool_x.npy`) for the label-free phase. 10 Sentinel-2
+  bands, reflectance x 10000 as uint16. BigEarthNet was not added: ~66 GB and multi-label, and So2Sat already gives a
+  test set above 20k.
+- **Segmentation stretch: DL4GAM Alps.** Chosen among torchgeo's Sentinel-2 segmentation datasets because (i) it has
+  all 13 bands at a common 10 m grid, (ii) the small version is 5.8 GB with fixed geographic splits (by glacier),
+  (iii) the physics favours multispectral input: shortwave infrared separates ice and snow from cloud and bright
+  rock, so all-band input should beat RGB (checked: the gate). Alternatives: Cloud Cover Detection has only 4 bands;
+  SeasoNet (1.7M patches) and SEN12MS (500 m MODIS labels) are too big or too coarse for one round. Patches are
+  averaged 2 x 2 to 128 px (20 m) to keep the cost of a run near 1-2 minutes; split 1 of the five provided.
+- **Label-free phase.** Learning rates per objective were selected on SBD probe validation; on So2Sat the same rate
+  was used (not re-tuned). Downstream evaluations of a label-free checkpoint use the learning rate selected for the
+  same input option without the phase, so the comparison isolates the phase.

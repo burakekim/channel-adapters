@@ -30,7 +30,7 @@ EUROSAT_BANDS = ("B01", "B02", "B03", "B04", "B05", "B06", "B07", "B08", "B09", 
 RGB_NAMES = ("B04", "B03", "B02")  # red, green, blue
 # Digital number of zero reflectance. Similar-but-Different is L2A from processing baseline 04.00 on,
 # which adds 1000 (its lowest values sit just above 1000 in every band); EuroSAT (L1C) and m-so2sat do not.
-DN_OFFSET = {"sbd": 1000.0, "eurosat": 0.0, "so2sat": 0.0, "so2sat-lcz": 0.0}
+DN_OFFSET = {"sbd": 1000.0, "eurosat": 0.0, "so2sat": 0.0, "so2sat-lcz": 0.0, "dl4gam": 0.0}
 
 SBD_CLASSES = (
     "Bare_sparse_veg", "Built-up", "Cropland", "Grassland", "Herbaceous_wetland",
@@ -246,10 +246,43 @@ def _build_so2sat_full(cache: Path) -> None:
 
 
 # ----------------------------------------------------------------------------
+# DL4GAM Alps (glacier segmentation; Hugging Face dcodrut/dl4gam_alps, small version, split 1)
+# ----------------------------------------------------------------------------
+DL4GAM_BANDS = ("B01", "B02", "B03", "B04", "B05", "B06", "B07", "B08", "B8A", "B09", "B10", "B11", "B12")
+
+
+def _build_dl4gam(cache: Path) -> None:
+    """Patches of 256 x 256 px at 10 m, averaged 2 x 2 to 128 x 128 (20 m); the glacier mask is 1 where at least
+    half of the 2 x 2 block is glacier. Masks are stored as the labels (N, 128, 128)."""
+    import csv
+    import xarray as xr
+    raw = DATA_ROOT / "dl4gam_raw" / "data"
+    split_of = {r["entry_id"]: r["split_1"] for r in csv.DictReader(open(raw / "map_all_splits_all_folds.csv"))}
+    names = {"fold_train": "train", "fold_valid": "val", "fold_test": "test"}
+    out = {k: ([], []) for k in names.values()}
+    for f in sorted((raw / "patches").glob("*/*.nc")):
+        split = names[split_of[f.parent.name]]
+        with xr.open_dataset(f, decode_coords="all", mask_and_scale=True) as nc:
+            img = nc.band_data.values[:13].astype(np.float32)                    # B1..B12 incl. B8A and B10
+            mask = (~np.isnan(nc.mask_all_g_id.values)).astype(np.float32)
+        img = np.nan_to_num(img, nan=0.0)
+        img = img.reshape(13, 128, 2, 128, 2).mean((2, 4))
+        mask = mask.reshape(128, 2, 128, 2).mean((1, 3)) >= 0.5
+        out[split][0].append(np.clip(np.round(img), 0, 65535).astype(np.uint16))
+        out[split][1].append(mask.astype(np.int64))
+    cache.mkdir(parents=True, exist_ok=True)
+    for split, (xs, ys) in out.items():
+        np.save(cache / f"{split}_x.npy", np.stack(xs))
+        np.save(cache / f"{split}_y.npy", np.stack(ys))
+    (cache / "classes.json").write_text(json.dumps(["background", "glacier"]))
+
+
+# ----------------------------------------------------------------------------
 # public
 # ----------------------------------------------------------------------------
 _BUILDERS = {"sbd": (_build_sbd, SBD_BANDS), "eurosat": (_build_eurosat, EUROSAT_BANDS),
-             "so2sat": (_build_so2sat, SO2SAT_BANDS), "so2sat-lcz": (_build_so2sat_full, SO2SAT_BANDS)}
+             "so2sat": (_build_so2sat, SO2SAT_BANDS), "so2sat-lcz": (_build_so2sat_full, SO2SAT_BANDS),
+             "dl4gam": (_build_dl4gam, DL4GAM_BANDS)}
 
 
 def load_dataset(name: str) -> Dataset:
