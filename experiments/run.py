@@ -165,10 +165,23 @@ def claim(cfg: RunConfig, owner: str, max_age_s: float = 5400) -> bool:
             held, age = f.read_text(), _t.time() - f.stat().st_mtime
         except FileNotFoundError:
             return claim(cfg, owner, max_age_s)
-        if held == owner or age > max_age_s:
+        if held == owner or age > max_age_s or not holder_alive(held):
             f.write_text(owner)
             return True
         return False
+
+
+def holder_alive(held: str) -> bool:
+    """Whether the Slurm task that holds a claim is still queued or running (preempted tasks that were not
+    requeued leave their claims behind). Local claims count as alive until they age out."""
+    if not held.startswith("slurm-"):
+        return True
+    job = held[len("slurm-"):]
+    try:
+        out = subprocess.run(["squeue", "-h", "-j", job], capture_output=True, text=True, timeout=30).stdout
+    except Exception:
+        return True
+    return bool(out.strip())
 
 
 def pick_lr() -> None:
