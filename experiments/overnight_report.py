@@ -148,8 +148,9 @@ def table(rows, keep, title, baseline_names, sort_budget=1.0, extra_cols=()):
                 vals = np.array(list(v.values()))
                 mean, sd = vals.mean(), (vals.std(ddof=1) if len(vals) > 1 else float("nan"))
                 deltas = []
+                tags = "".join(re.findall(r" \[[^\]]+\]", m))       # same schedule / epochs as the row
                 for bname in baseline_names:
-                    bkey = (bname + (f" ({band})" if band == "rgbnir" else ""), model, budget, band)
+                    bkey = (bname + tags + (f" ({band})" if band == "rgbnir" else ""), model, budget, band)
                     b = acc.get(bkey)
                     if not b or bkey[0] == m:
                         deltas.append("—")
