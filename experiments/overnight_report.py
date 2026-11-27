@@ -240,7 +240,7 @@ def fig_search(plt):
 
 
 def fig_mismatch(rows, plt):
-    fig, axes = plt.subplots(2, 3, figsize=(13, 7))
+    fig, axes = plt.subplots(2, 3, figsize=(14, 8), constrained_layout=True)
     for i, model in enumerate(MODELS):
         for j, (reg, label) in enumerate((("frozen-none", "frozen, no training"), ("frozen-adapter", "frozen + adapter"),
                                           ("finetune", "full fine-tune"))):
@@ -259,12 +259,45 @@ def fig_mismatch(rows, plt):
             sc = ax.scatter(xs, ys, c=cs, cmap="viridis", vmin=0, vmax=1, s=22)
             rho = stats.spearmanr(xs, ys).correlation if len(xs) > 2 else float("nan")
             rho_c = stats.spearmanr(cs, ys).correlation if len(xs) > 2 else float("nan")
-            ax.set_title(f"{MODELS[model]}, {label}\nSpearman: |log var ratio| {rho:+.2f}, CKA {rho_c:+.2f} (n={len(xs)})", fontsize=9)
-            ax.set_xlabel("first-layer mismatch at init: mean |log variance ratio|")
-            ax.set_ylabel("test accuracy, 100% labels (%)")
+            ax.set_title(f"{MODELS[model]}, {label}\nSpearman with accuracy: mismatch {rho:+.2f}, CKA {rho_c:+.2f}; {len(xs)} methods",
+                         fontsize=8)
+            if i == 1:
+                ax.set_xlabel("mean |log variance ratio| at init")
+            if j == 0:
+                ax.set_ylabel("test accuracy, 100% labels (%)")
             ax.grid(alpha=0.3)
-    fig.colorbar(sc, ax=axes, label="linear CKA to the RGB first layer")
-    fig.savefig(RES / "overnight_H_mismatch.png", dpi=150, bbox_inches="tight")
+    fig.colorbar(sc, ax=axes, label="linear CKA to the RGB first layer at init", shrink=0.8)
+    fig.savefig(RES / "overnight_H_mismatch.png", dpi=150)
+    plt.close(fig)
+
+
+def fig_ensembles(rows, plt):
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4))
+    for ax, model in zip(axes, MODELS):
+        for budget, col in ((1.0, "#4C78A8"), (0.1, "#F58518")):
+            pts = collections.defaultdict(list)
+            for r in rows:
+                if r["regime"] == "frozen-none" and r["model"] == model and r["budget"] == budget and r["band_order"] == "native" \
+                        and r["exp"] in ("O-B1", "O-B2") and r["mode"] == "probe":
+                    pts[(r["method"], r["n_views"])].append(r["test"])
+            for (m, k), v in pts.items():
+                ax.scatter([k + (0.08 if budget < 1 else -0.08)], [np.mean(v)], s=14, color=col, alpha=0.7)
+            best = {}
+            for (m, k), v in pts.items():
+                best[k] = max(best.get(k, -1), np.mean(v))
+            ks = sorted(best)
+            ax.plot(ks, [best[k] for k in ks], color=col, label=f"best per K, {budget:.0%} labels")
+            ctrl = pts.get(("ens-natural+natural", 2))
+            if ctrl:
+                ax.scatter([2], [np.mean(ctrl)], marker="x", color="k", s=40, label="natural twice (control)" if budget == 1.0 else None)
+        ax.set_xticks([1, 2, 3, 4])
+        ax.set_xlabel("views K (forward passes of the frozen network)")
+        ax.set_ylabel("test accuracy (%)")
+        ax.set_title(f"{MODELS[model]}: composites, embeddings concatenated")
+        ax.grid(alpha=0.3)
+        ax.legend(fontsize=7)
+    fig.tight_layout()
+    fig.savefig(RES / "overnight_B_ensembles.png", dpi=150)
     plt.close(fig)
 
 
@@ -275,12 +308,15 @@ def fig_params(rows, plt):
         for reg, (mk, col) in marks.items():
             groups = collections.defaultdict(list)
             for r in rows:
+                ntr = r["n_trainable"] or (TOTAL_PARAMS[model] if reg == "finetune" else None)
                 if r["model"] == model and r["regime"] == reg and r["budget"] == 1.0 and r["band_order"] == "native" \
-                        and r["n_trainable"] and r["adapter"] in ("timm-repeat", "split-stem"):
-                    groups[(r["method"], r["n_trainable"])].append(r["test"])
+                        and ntr and r["adapter"] in ("timm-repeat", "split-stem", "spectral-whiten") \
+                        and "alternating" not in r["method"] and "20 ep" not in r["method"] and "+" not in r["method"]:
+                    groups[(r["method"], ntr)].append(r["test"])
             for (m, n), v in groups.items():
                 ax.scatter([n], [np.mean(v)], marker=mk, color=col, s=30)
-                ax.annotate(m.replace("timm-repeat", "timm").replace("split-stem", "split"), (n, np.mean(v)), fontsize=6,
+                ax.annotate(m.replace("timm-repeat", "timm").replace("split-stem", "split").replace("spectral-whiten", "whiten"),
+                            (n, np.mean(v)), fontsize=6,
                             xytext=(2, 2), textcoords="offset points")
         ax.set_xscale("log")
         ax.set_xlabel("trainable parameters")
@@ -346,7 +382,7 @@ def main() -> None:
                                                                     "rgb-exact-tiled", "rgb-scaled-zero", "spectral-whiten")),
                     "Full fine-tuning", ("timm-repeat", "split-stem")))
     OUT_MD.write_text("\n".join(md))
-    for fn in (fig_permutations, fig_mismatch, fig_params, fig_epochs):
+    for fn in (fig_permutations, fig_mismatch, fig_params, fig_epochs, fig_ensembles):
         try:
             fn(rows, plt)
         except Exception as e:      # a figure must not stop the tables
