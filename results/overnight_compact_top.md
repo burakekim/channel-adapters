@@ -140,8 +140,13 @@ Each row is compared with timm / split-stem under the same schedule (no split-st
 | timm-repeat (RGB+NIR) | 84.0 ± 0.5 (Δs -0.1) | 73.4 ± 1.1 (Δs +0.1) | 83.9 ± 0.1 (Δs +0.0) | 73.2 ± 0.9 (Δs +0.2) | 3-3 | all |
 | split-stem (RGB+NIR) | 84.0 ± 0.9 (Δt +0.1) | 73.2 ± 1.7 (Δt -0.1) | 83.9 ± 0.1 (Δt -0.0) | 73.0 ± 1.9 (Δt -0.2) | 3-3 | all |
 | split-stem +band-dropout0.2 | — | 72.9 ± 1.9 (Δt -2.9 / Δs -4.3*) | — | 73.2 ± 1.4 (Δt +2.4* / Δs -2.1*) | 3-3 | all |
+| mlp-w32-d1 | 83.8 ± 0.6 (Δt -2.8* / Δs -3.9*) | 72.4 ± 0.9 (Δt -3.2* / Δs -5.2*) | 82.1 ± 0.4 (Δt -2.9* / Δs -3.6*) | 69.6 ± 1.0 (Δt -1.7* / Δs -5.6*) | 5-5 | all |
 | timm-repeat +band-dropout0.2 | — | 71.9 ± 0.7 (Δt -3.9* / Δs -5.3*) | — | 69.4 ± 0.8 (Δt -1.4* / Δs -5.9*) | 3-3 | all |
-| (17 more rows in results/overnight_compact.md) | | | | | | |
+| late-fusion | 83.1 ± 0.2 (Δt -3.5* / Δs -4.6*) | 73.0 ± 0.8 (Δt -2.5* / Δs -4.6*) | — | — | 5-5 | all |
+| pseudo-rgb | 82.8 ± 0.5 (Δt -3.9* / Δs -4.9*) | 73.2 ± 1.0 (Δt -2.3* / Δs -4.4*) | 81.0 ± 0.9 (Δt -4.0* / Δs -4.7*) | 68.2 ± 0.2 (Δt -3.2* / Δs -7.0*) | 5-5 | all |
+| pseudo-rgb-init-pca | 83.2 ± 0.2 (Δt -3.7* / Δs -4.5*) | 72.7 ± 1.1 (Δt -3.1* / Δs -4.5*) | 80.2 ± 0.2 (Δt -4.7* / Δs -5.4*) | 67.5 ± 0.3 (Δt -3.3* / Δs -7.9*) | 3-3 | all |
+| rgb-only | 80.2 ± 0.5 (Δt -6.4* / Δs -7.5*) | 67.6 ± 1.1 (Δt -7.9* / Δs -10.0*) | 80.3 ± 0.3 (Δt -4.8* / Δs -5.5*) | 68.2 ± 1.3 (Δt -3.1* / Δs -7.0*) | 5-5 | all |
+| (12 more rows in results/overnight_compact.md) | | | | | | |
 
 
 ### Other checkpoints: frozen, no training

@@ -471,6 +471,7 @@ def compact_tables(rows, top=None) -> str:
                       (r["exp"].startswith("O-") or r["adapter"] in ("timm-repeat", "split-stem", "rgb-only", "pseudo-rgb",
                                                                        "rgb-exact-tiled", "rgb-scaled-zero", "spectral-whiten")),
                       "Full fine-tuning", "timm-repeat", "split-stem",
+                      always=("pseudo-rgb |", "pseudo-rgb-init-pca |", "mlp-w32-d1 |", "rgb-only |", "late-fusion |"),
                       exclude=lambda m: m.startswith("timm-repeat (random")))
     for reg, title, bs in (("frozen-none", "Other checkpoints: frozen, no training", "rgb-only"),
                            ("frozen-adapter", "Other checkpoints: frozen + adapter", "split-stem"),
