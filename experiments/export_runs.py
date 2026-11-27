@@ -37,7 +37,7 @@ CALEB_NAMES = {
     ("split-stem-extra", "frozen"): "Separate conv for extra bands",
     ("split-stem", "frozen"): "Separate conv + RGB conv trained", ("split-stem", "finetune"): "Separate conv for extra bands",
 }
-CALEB_INPUT = {"native": "All bands", "rgbnir": "RGB+NIR"}
+CALEB_INPUT = {"native": "All bands", "rgbnir-c": "RGB+NIR", "rgbnir": "RGB+NIR (B02, B03, B04, B08 order; not his)"}
 CALEB_HEAD = {"harness": "geo-eval-harness (his)", "caleb": "ours, his C grid", "fine": "ours, 15 penalties", "coarse": "ours, 5 penalties"}
 
 COLS = ["exp", "role", "run_id", "dataset", "model", "adapter", "band_order", "mode", "schedule", "frozen_steps",

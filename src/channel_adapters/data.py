@@ -288,10 +288,14 @@ def subsample(split: Split, fraction: float, seed: int) -> Split:
 
 def band_order(bands: tuple[str, ...], key: str) -> list[int]:
     """One band order (or subset) by name: the keys of ``band_orders``, ``random-<k>`` for any k
-    (the same permutation ``band_orders`` gives for k = 0, 1), or ``rgbnir`` (B02, B03, B04, B08 in
-    their native order, a subset)."""
+    (the same permutation ``band_orders`` gives for k = 0, 1), ``rgbnir`` (B02, B03, B04, B08 in
+    their native order, a subset) or ``rgbnir-c`` (B04, B03, B02, B08: red, green, blue, NIR, the order of
+    Caleb's report; under timm's tiling the R, G, B kernels then land on red, green and blue, whereas with
+    ``rgbnir`` the R kernel lands on blue and the B kernel on red)."""
     if key == "rgbnir":
         return sorted(bands.index(b) for b in ("B02", "B03", "B04", "B08"))
+    if key == "rgbnir-c":
+        return [bands.index(b) for b in ("B04", "B03", "B02", "B08")]
     if key.startswith("random-"):
         g = torch.Generator().manual_seed(1000 + int(key.split("-")[1]))
         return torch.randperm(len(bands), generator=g).tolist()

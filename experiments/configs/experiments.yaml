@@ -1941,3 +1941,27 @@ C2-fr:  # frozen adapters at his fractions (485 steps at every fraction, as in h
   seed: [0, 1, 2]
   lr: from:O-LRF+O-LRFb
   mode: frozen
+
+C1-nirc:  # his RGB+NIR order (B04, B03, B02, B08 = rgbnir-c); ours (rgbnir, native order) puts the R kernel on blue.
+          # The two untrained timm probes that stayed 2.5 points above his numbers used rgbnir.
+  dataset: [sbd, eurosat]
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [rgb-only, timm-repeat, blend-pca]
+  band_order: [rgbnir-c]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: probe
+  probe_budgets: [1.0, 0.1]
+  probe_seeds: [0, 1, 2]
+  probe_l2: harness
+
+C2-ft-nirc:  # his "timm tiling on RGB+NIR" fine-tune, in his band order, at his fractions (C2-ft-nir is ours)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat]
+  band_order: [rgbnir-c]
+  budget: [0.5, 0.2, 0.05, 0.02]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
