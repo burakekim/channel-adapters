@@ -118,8 +118,8 @@ def expand(exp: str) -> list[RunConfig]:
     axes = list(GRID_KEYS) + extra_axes
     for values in itertools.product(*(lists[k] for k in axes)):
         kw = dict(zip(axes, values))
-        kw.update({k: v for k, v in block.items() if k not in axes and k not in ("lr", "lr_mult", "select_as")})
         kw.update({k: tuple(v) if isinstance(v, list) else v for k, v in common.items()})
+        kw.update({k: v for k, v in block.items() if k not in axes and k not in ("lr", "lr_mult", "select_as")})  # a block may override common
         kw = {k: tuple(v) if isinstance(v, list) else v for k, v in kw.items()}
         if sweep:
             lr = selected_lr(sweep, {**kw, **block.get("select_as", {})})
