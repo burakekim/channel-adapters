@@ -893,3 +893,55 @@ O-B3v:
   probe_budgets: [1.0, 0.1]
   probe_seeds: [0, 1, 2]
   probe_l2: fine
+
+O-D5:  # seeds 3 and 4 for the split-stem ablations and the fine-tuned MLPs (O-D, O-E1 have 0-2)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [split-tile-a0.01, split-tile-a0.1, split-tile-a1, split-rand0.1, split-gate, mlp-w32-d1, split-mlp]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [3, 4]
+  lr: from_E1
+  mode: finetune
+
+O-I25ft-dino:  # seeds 3 and 4 for the other checkpoints
+  dataset: sbd
+  model: [vit_small_patch14_dinov2.lvd142m]
+  adapter: [timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [3, 4]
+  lr: from:O-LRI-dino
+  mode: [finetune]
+  img_size: 126
+
+O-I25ft-cnx:
+  dataset: sbd
+  model: [convnext_tiny.fb_in1k]
+  adapter: [timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [3, 4]
+  lr: from:O-LRI-cnx
+  mode: [finetune]
+
+O-I25fr-dino:
+  dataset: sbd
+  model: [vit_small_patch14_dinov2.lvd142m]
+  adapter: [timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [3, 4]
+  lr: from:O-LRFI-dino
+  mode: frozen
+  img_size: 126
+
+O-I25fr-cnx:
+  dataset: sbd
+  model: [convnext_tiny.fb_in1k]
+  adapter: [timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [3, 4]
+  lr: from:O-LRFI-cnx
+  mode: frozen

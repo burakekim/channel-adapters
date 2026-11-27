@@ -29,7 +29,9 @@ RES = ROOT / "results"
 OUT_MD = RES / "overnight_tables.md"
 FT_EXPS = ("E2", "E7", "E11", "E10")         # earlier full fine-tunes reused as baselines / comparisons
 MODELS = {"resnet50": "ResNet-50", "vit_small_patch16_224": "ViT-S/16"}
-TOTAL_PARAMS = {"resnet50": 23.53e6, "vit_small_patch16_224": 21.62e6}   # 10-class timm-repeat models (from run records)
+OTHER_MODELS = {"vit_small_patch14_dinov2": "DINOv2 ViT-S/14", "convnext_tiny": "ConvNeXt-T"}
+TOTAL_PARAMS = {"resnet50": 23.53e6, "vit_small_patch16_224": 21.62e6, "vit_small_patch14_dinov2": 21.57e6,
+                "convnext_tiny": 27.83e6}   # 10-class timm-repeat models (from run records)
 
 
 def short(model: str) -> str:
@@ -136,7 +138,7 @@ def table(rows, keep, title, baseline_names, sort_budget=1.0, extra_cols=()):
     methods = sorted({k[0] for k in acc})
     lines = [f"\n### {title}\n"]
     for model, budget in settings:
-        lines.append(f"\n**{MODELS.get(model, model)}, {budget:.0%} labels**\n")
+        lines.append(f"\n**{MODELS.get(model, OTHER_MODELS.get(model, model))}, {budget:.0%} labels**\n")
         lines.append("| method | test acc | n | Δ timm-repeat | Δ split-stem | trainable params |" + "".join(f" {c} |" for c in extra_cols))
         lines.append("|---|---:|---:|---:|---:|---:|" + "---:|" * len(extra_cols))
         out = []
