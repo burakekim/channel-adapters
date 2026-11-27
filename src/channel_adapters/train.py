@@ -61,6 +61,7 @@ class RunConfig:
     lf_rgb_only: bool = False           # hide the non-RGB bands during the label-free phase (control)
     lf_pool: str = "train"              # unlabeled images for the phase: the training split, or a larger pool
     extra_steps: int = 0                # finetune: extra supervised steps (compute-matched control)
+    calib_source: str = ""              # fit data-dependent transforms (spectral-whiten) on another dataset's pixels
     exp: str = "dev"
     tag: str = ""
 
@@ -80,6 +81,8 @@ class RunConfig:
                          + (f"-{self.lf_pool}" if self.lf_pool != "train" else ""))
         if self.extra_steps:
             parts.append(f"xs{self.extra_steps}")
+        if self.calib_source:
+            parts.append(f"fit-{self.calib_source}")
         if self.tag:
             parts.append(self.tag)
         return "_".join(parts)
@@ -372,6 +375,13 @@ def run(cfg: RunConfig, out_dir: Path | str = "results") -> dict:
         splits["train"] = subsample(splits["train"], cfg.budget, cfg.seed)
     # unlabeled images from the whole training split; labelled ones only from the labelled subset
     calib = calibration(full_train, stats, cfg.img_size)
+    if cfg.calib_source:
+        # the same unlabeled sample, but from another dataset: its own z-scoring, bands matched by name
+        src = load_dataset(cfg.calib_source)
+        src_order = [src.bands.index(b) for b in bands]
+        src_splits, _, src_stats = prepare(src, src_order, device)
+        calib["x"] = calibration(src_splits["train"], src_stats, cfg.img_size)["x"]
+        del src_splits
     lab = subsample(full_train, cfg.budget if cfg.mode not in ("probe", "bnstat") else 1.0, cfg.seed)
     li = torch.randperm(len(lab.y), generator=torch.Generator().manual_seed(0))[:2048]
     calib["labeled_x"], calib["labeled_y"] = lab.x[li.to(lab.x.device)].float().cpu(), lab.y[li.to(lab.y.device)].cpu()
