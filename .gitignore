@@ -11,3 +11,4 @@ posts/**/*.html
 
 **/*.quarto_ipynb
 results/*/*.json
+results/*/.claims/
