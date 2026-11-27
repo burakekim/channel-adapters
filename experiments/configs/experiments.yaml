@@ -1967,3 +1967,34 @@ R2-xfer-sbd:  # and on Similar-but-Different with the transform fitted on EuroSA
   lr: from_E1
   mode: finetune
   calib_source: eurosat
+
+R2-lf-r:  # So2Sat: label-free band prediction (selected on SBD), on the 50k training images or a separate 150k-image
+          # unlabeled pool from the training cities (does more unlabeled data help?); seeds 0-2
+  dataset: so2sat-lcz
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: [0.0]
+  mode: lfonly
+  lf_obj: bandpred
+  lf_lr: 3.0e-4
+  lf_steps: [2000, 10000]
+  lf_pool: [train, pool]
+  probe_l2: fine
+
+R2-lf-v:
+  dataset: so2sat-lcz
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: [0.0]
+  mode: lfonly
+  lf_obj: bandpred
+  lf_lr: 3.0e-4
+  lf_steps: [2000, 10000]
+  lf_pool: [train, pool]
+  probe_l2: fine
