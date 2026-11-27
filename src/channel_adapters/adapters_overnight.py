@@ -344,6 +344,50 @@ def _split_variant(kind: str, value: float = 0.0):
 
 
 # ----------------------------------------------------------------------------
+# ViT: the extra bands as extra tokens
+# ----------------------------------------------------------------------------
+class ExtraTokens(nn.Module):
+    """ViT patch projection that emits the RGB tokens and, beside them, tokens from a zero-initialised
+    patch embedding of the other bands. The two (B, D, h, w) maps are joined along the width, so the
+    patch embedding flattens them into 2hw tokens; ``extend_pos_embed`` gives the new tokens position
+    embeddings that start as a copy of the patch grid's and are learned."""
+
+    def __init__(self, original: nn.Conv2d, n_bands: int, rgb: Sequence[int]):
+        super().__init__()
+        others = [i for i in range(n_bands) if i not in set(rgb)]
+        self.register_buffer("rgb_idx", torch.as_tensor(list(rgb), dtype=torch.long))
+        self.register_buffer("other_idx", torch.as_tensor(others, dtype=torch.long))
+        self.original = original
+        self.extra = _clone_conv(original, len(others), bias=False)
+        with torch.no_grad():
+            self.extra.weight.zero_()
+        self._pos = []                     # the model's position embedding, set by extend_pos_embed
+
+    def forward(self, x):
+        return torch.cat([self.original(x[:, self.rgb_idx]), self.extra(x[:, self.other_idx])], dim=-1)
+
+    def adapter_parameters(self):
+        return list(self.extra.parameters()) + self._pos
+
+
+def _extra_tokens(model, n_bands, rgb, bands=None, calib=None):
+    if not hasattr(model, "pos_embed") or getattr(model, "dynamic_img_size", False):
+        raise ValueError("vit-extra-tokens needs a ViT with a fixed position embedding")
+    old = first_layer_module(model)
+    stem = ExtraTokens(old, n_bands, rgb)
+    set_submodule(model, first_layer_name(model), stem)
+    h, w = model.patch_embed.grid_size
+    pe = model.pos_embed.detach()
+    n_prefix = pe.shape[1] - h * w
+    grid = pe[:, n_prefix:].reshape(1, h, w, -1)
+    new_grid = torch.cat([grid, grid.clone()], dim=2).reshape(1, 2 * h * w, -1)    # rows: [RGB row i, extra row i]
+    model.pos_embed = nn.Parameter(torch.cat([pe[:, :n_prefix], new_grid], dim=1))
+    model.patch_embed.grid_size = (h, 2 * w)
+    model.patch_embed.num_patches = 2 * h * w
+    stem._pos.append(model.pos_embed)
+
+
+# ----------------------------------------------------------------------------
 # resolver
 # ----------------------------------------------------------------------------
 def resolve(name: str):
@@ -356,6 +400,8 @@ def resolve(name: str):
     m = re.fullmatch(r"mlp-w(\d+)-d(\d+)(-k3)?", name)
     if m:
         return _mlp(int(m.group(1)), int(m.group(2)), 3 if m.group(3) else 1)
+    if name == "vit-extra-tokens":
+        return _extra_tokens
     if name == "split-stem-extra":
         return _split_variant("extra")
     if name == "split-mlp":
