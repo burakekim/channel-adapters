@@ -379,7 +379,8 @@ def compact(rows, regime_keep, title, base_t, base_s, models=("resnet50", "vit_s
 
     def delta(m, model, budget, band, bname):
         tags = "".join(re.findall(r" \[[^\]]+\]", m))
-        bkey = (bname + tags + (" (rgbnir)" if band == "rgbnir" else ""), model, budget, band)
+        prefix = m.split(": ")[0] + ": " if ": " in m else ""          # partial modes: same mode
+        bkey = (prefix + bname + tags + (" (rgbnir)" if band == "rgbnir" else ""), model, budget, band)
         v, b = acc.get((m, model, budget, band)), acc.get(bkey)
         if not v or not b or bkey[0] == m:
             return None, ""
@@ -421,7 +422,7 @@ def compact(rows, regime_keep, title, base_t, base_s, models=("resnet50", "vit_s
                     params.append("head" if r0["regime"] == "frozen-none" else
                                   f"all" if r0["regime"] == "finetune" else f"{ntr / 1e3:,.0f}k")
             name = m + (" (RGB+NIR)" if band == "rgbnir" and "(rgbnir)" not in m else "")
-            rank = np.mean(dts) if dts else (0.0 if m.startswith(base_t) else -99)
+            rank = np.mean(dts) if dts else (0.0 if base_t in m else -99)
             out.append((rank, f"| {name.replace('(rgbnir)', '(RGB+NIR)')} | " + " | ".join(cells) +
                         f" | {min(ns) if ns else 0}-{max(ns) if ns else 0} | {' / '.join(dict.fromkeys(params))} |"))
     head = "| method | " + " | ".join(f"{MODELS.get(mm, OTHER_MODELS.get(mm, mm))} {b:.0%}" for mm, b in cols) + " | seeds | trainable |"
@@ -449,19 +450,19 @@ def compact_tables(rows) -> str:
                       note="split-stem here is Caleb's separate conv + RGB (both convolutions train); split-stem-extra "
                            "is his separate conv (only the new convolution trains). [k ep] and [alternating] rows are "
                            "compared with timm / split-stem under the same schedule."))
-    md.append(compact(rows, lambda r: r["regime"] == "partial" or (r["regime"] in ("frozen-adapter", "finetune") and
-                      r["method"] in ("timm-repeat", "split-stem")), "Partial tuning (with frozen and full fine-tuning "
-                      "of timm and split-stem for reference)", "timm-repeat", "split-stem",
-                      note="Δ for partial rows is to timm / split-stem under the same partial mode."))
+    md.append(compact(rows, lambda r: r["regime"] == "partial", "Partial tuning", "timm-repeat", "split-stem",
+                      note="Δ is to timm / split-stem under the same partial mode. For reference, frozen + adapter: timm "
+                           "69.6 / 74.1 and full fine-tuning: timm 86.6 / 85.0 at 100% (ResNet-50 / ViT-S/16), see the other tables."))
     md.append(compact(rows, lambda r: r["regime"] == "finetune" and r["exp"] != "E10" and
                       (r["exp"].startswith("O-") or r["adapter"] in ("timm-repeat", "split-stem", "rgb-only", "pseudo-rgb",
                                                                        "rgb-exact-tiled", "rgb-scaled-zero", "spectral-whiten")),
                       "Full fine-tuning", "timm-repeat", "split-stem",
                       exclude=lambda m: m.startswith("timm-repeat (random")))
-    md.append(compact(rows, lambda r: True, "Other checkpoint families", "timm-repeat", "split-stem",
-                      models=("vit_small_patch14_dinov2", "convnext_tiny"),
-                      note="Frozen-adapter (mode frozen), fine-tune and probe rows mixed; the method name says which regime "
-                           "only through the run, so see the full tables for the split by regime."))
+    for reg, title, bs in (("frozen-none", "Other checkpoints: frozen, no training", "rgb-only"),
+                           ("frozen-adapter", "Other checkpoints: frozen + adapter", "split-stem"),
+                           ("finetune", "Other checkpoints: full fine-tuning", "split-stem")):
+        md.append(compact(rows, lambda r, g=reg: r["regime"] == g, title, "timm-repeat", bs,
+                          models=("vit_small_patch14_dinov2", "convnext_tiny")))
     return "\n".join(md)
 
 
