@@ -9,7 +9,7 @@ Test accuracy (%), mean ± SD over seeds. Cells: mean ± SD (Δt / Δs), where h
 
 | method | ResNet-50 100% | ResNet-50 10% | ResNet-50 1% | ViT-S/16 100% | ViT-S/16 10% | ViT-S/16 1% | seeds | trainable |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
-| spectral-whiten +LF bandpred 10000 | 72.8 ± 1.1 (Δt +12.6 / Δs +12.1*) | 66.4 ± 0.7 (Δt +13.3 / Δs +13.4*) | 54.7 ± 0.3 (Δt +12.4 / Δs +13.5*) | 77.8 ± 0.2 (Δt +18.2 / Δs +19.7) | 71.6 ± 0.2 (Δt +17.0 / Δs +18.7) | 59.1 ± 0.5 (Δt +16.1 / Δs +17.8) | 3-5 | head |
+| spectral-whiten +LF bandpred 10000 | 72.8 ± 1.1 (Δt +12.6 / Δs +12.1*) | 66.4 ± 0.7 (Δt +13.3 / Δs +13.4*) | 54.7 ± 0.3 (Δt +12.4 / Δs +13.5*) | 77.4 ± 0.7 (Δt +18.2 / Δs +18.9*) | 71.0 ± 0.9 (Δt +17.0 / Δs +18.1*) | 59.1 ± 0.8 (Δt +16.1 / Δs +17.6*) | 5-5 | head |
 | spectral-whiten +LF bandpred 2000 | 70.3 ± 0.6 (Δt +10.0 / Δs +9.1*) | 63.0 ± 0.8 (Δt +8.8 / Δs +9.5*) | 50.3 ± 0.7 (Δt +7.9 / Δs +9.1*) | 77.0 ± 0.5 (Δt +16.7 / Δs +18.8*) | 70.2 ± 0.3 (Δt +16.1 / Δs +17.7*) | 57.4 ± 0.6 (Δt +14.5 / Δs +15.7*) | 5-5 | head |
 | spectral-whiten +LF maskpatch 2000 | 65.7 ± 0.9 (Δt +5.9 / Δs +5.7) | 57.9 ± 1.0 (Δt +5.1 / Δs +5.6) | 48.2 ± 2.0 (Δt +7.9 / Δs +9.2) | 77.6 ± 0.4 (Δt +17.6 / Δs +19.1) | 71.6 ± 0.5 (Δt +16.9 / Δs +18.6) | 57.0 ± 0.9 (Δt +12.7 / Δs +14.4) | 3-3 | head |
 | spectral-whiten +LF bandpred 500 | 68.4 ± 1.0 (Δt +8.7 / Δs +8.6) | 62.0 ± 0.2 (Δt +8.5 / Δs +9.0) | 49.2 ± 0.4 (Δt +6.6 / Δs +7.9) | 75.4 ± 1.4 (Δt +14.4 / Δs +15.9) | 69.5 ± 1.1 (Δt +13.9 / Δs +15.7) | 55.5 ± 0.7 (Δt +12.3 / Δs +14.0) | 3-3 | head |
@@ -35,7 +35,7 @@ Test accuracy (%), mean ± SD over seeds. Cells: mean ± SD (Δt / Δs), where h
 | method | ResNet-50 100% | ResNet-50 10% | ResNet-50 1% | ViT-S/16 100% | ViT-S/16 10% | ViT-S/16 1% | seeds | trainable |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
 | spectral-whiten-rand1 | — | 69.6 ± 0.6 (Δt +5.5* / Δs +0.5) | — | — | 72.4 ± 0.3 (Δt +6.2* / Δs -0.2) | — | 5-5 | 58k / 1,184k |
-| spectral-whiten +LF bandpred 10000 | 79.0 ± 0.9 (Δt +9.4* / Δs +3.7*) | 72.1 ± 0.9 (Δt +8.0* / Δs +3.0*) | 56.2 ± 2.1 (Δt +5.0* / Δs +1.1) | 76.3 ± 0.9 (Δt +2.3 / Δs -3.0*) | 69.0 ± 1.2 (Δt +3.4 / Δs -3.3*) | 55.4 ± 0.4 (Δt +4.7* / Δs +1.5) | 3-5 | 58k / 1,184k |
+| spectral-whiten +LF bandpred 10000 | 79.0 ± 0.9 (Δt +9.4* / Δs +3.7*) | 72.1 ± 0.9 (Δt +8.0* / Δs +3.0*) | 56.2 ± 2.1 (Δt +5.0* / Δs +1.1) | 77.1 ± 1.6 (Δt +3.0* / Δs -2.7*) | 70.1 ± 1.7 (Δt +3.9* / Δs -2.5*) | 54.9 ± 0.8 (Δt +3.9* / Δs +1.2) | 5-5 | 58k / 1,184k |
 | spectral-whiten | 75.3 ± 1.0 (Δt +5.7*) | 69.1 ± 0.5 (Δt +4.9*) | 55.2 ± 1.7 (Δt +4.0*) | 79.8 ± 0.8 (Δt +5.7*) | 72.6 ± 0.6 (Δt +6.4*) | 53.7 ± 1.4 (Δt +2.7*) | 5-5 | 58k / 1,184k |
 | spectral-whiten-rand0 | — | 68.9 ± 0.7 (Δt +4.8* / Δs -0.2) | — | — | 71.2 ± 1.5 (Δt +5.0* / Δs -1.4*) | — | 5-5 | 58k / 1,184k |
 | spectral-whiten +LF bandpred 2000 | 77.8 ± 0.3 (Δt +8.3* / Δs +2.5*) | 70.5 ± 1.3 (Δt +6.3* / Δs +1.4) | 55.4 ± 0.8 (Δt +4.2* / Δs +0.2) | 78.3 ± 2.0 (Δt +4.2* / Δs -1.5) | 69.7 ± 1.0 (Δt +3.5* / Δs -2.9*) | 53.7 ± 2.2 (Δt +2.7* / Δs -0.0) | 5-5 | 58k / 1,184k |
@@ -71,16 +71,16 @@ Test accuracy (%), mean ± SD over seeds. Cells: mean ± SD (Δt / Δs), where h
 | spectral-whiten-rand0 | — | 79.2 ± 0.8 (Δt +3.7* / Δs -0.0) | — | — | 78.5 ± 0.4 (Δt +7.2* / Δs -0.3) | — | 5-5 | all |
 | spectral-whiten-rev | — | 78.7 ± 1.0 (Δt +3.2* / Δs -0.6) | — | — | 78.3 ± 0.7 (Δt +7.0* / Δs -0.5) | — | 5-5 | all |
 | spectral-zca | — | 78.5 ± 0.7 (Δt +2.9* / Δs -0.8*) | — | — | 78.5 ± 0.8 (Δt +7.2* / Δs -0.3) | — | 5-5 | all |
-| spectral-whiten +LF bandpred 10000 | 88.0 ± 0.3 (Δt +1.3* / Δs -0.1) | 79.4 ± 0.5 (Δt +3.8* / Δs +0.1) | 58.1 ± 1.1 (Δt +5.2* / Δs +2.4*) | 87.1 ± 0.2 (Δt +2.2* / Δs -0.7) | 77.3 ± 0.3 (Δt +6.5* / Δs -1.3) | 59.5 ± 2.1 (Δt +8.8* / Δs +3.8*) | 3-5 | all |
+| spectral-whiten +LF bandpred 10000 | 88.0 ± 0.3 (Δt +1.3* / Δs -0.1) | 79.4 ± 0.5 (Δt +3.8* / Δs +0.1) | 58.1 ± 1.1 (Δt +5.2* / Δs +2.4*) | 87.0 ± 0.2 (Δt +2.0* / Δs -0.7*) | 77.3 ± 0.2 (Δt +6.0* / Δs -1.5*) | 60.3 ± 1.9 (Δt +9.1* / Δs +4.9*) | 5-5 | all |
 | spectral-whiten +LF bandpred 2000 | 88.7 ± 0.2 (Δt +2.1* / Δs +0.7*) | 79.4 ± 0.7 (Δt +3.9* / Δs +0.1) | 57.0 ± 1.5 (Δt +4.1* / Δs +1.3) | 87.2 ± 0.4 (Δt +2.2* / Δs -0.5) | 77.6 ± 1.1 (Δt +6.3* / Δs -1.2) | 58.7 ± 1.6 (Δt +7.4* / Δs +3.2*) | 5-5 | all |
-| spectral-whiten +2000 extra steps | 88.3 ± 0.4 (Δt +1.6* / Δs +0.2) | 79.1 ± 0.7 (Δt +3.6* / Δs -0.1) | 58.7 ± 1.7 (Δt +6.2* / Δs +3.0*) | 88.1 ± 0.2 (Δt +3.0* / Δs +0.4*) | 78.8 ± 0.7 (Δt +7.5* / Δs -0.0) | 54.7 ± 1.3 (Δt +3.5* / Δs -0.7) | 4-5 | all |
+| spectral-whiten +2000 extra steps | 88.3 ± 0.4 (Δt +1.6* / Δs +0.2) | 79.1 ± 0.7 (Δt +3.6* / Δs -0.1) | 58.4 ± 1.6 (Δt +5.5* / Δs +2.8*) | 88.1 ± 0.2 (Δt +3.0* / Δs +0.4*) | 78.8 ± 0.7 (Δt +7.5* / Δs -0.0) | 54.7 ± 1.3 (Δt +3.5* / Δs -0.7) | 5-5 | all |
 | spectral-whiten +LF maskpatch 2000 | 88.2 ± 0.4 (Δt +1.3* / Δs +0.2) | 78.5 ± 0.7 (Δt +2.7* / Δs -0.7) | 55.8 ± 0.8 (Δt +3.4 / Δs +0.2) | 87.2 ± 0.8 (Δt +2.3* / Δs -0.6) | 77.5 ± 1.0 (Δt +6.7* / Δs -1.1*) | 58.5 ± 0.9 (Δt +7.8* / Δs +2.8) | 3-3 | all |
-| spectral-whiten +10000 extra steps | 87.8 ± 0.0 (Δt +0.9 / Δs -0.2) | 77.2 ± 1.0 (Δt +1.4 / Δs -2.0*) | 59.8 ± 0.6 (Δt +8.6* / Δs +5.3) | 88.1 ± 0.2 (Δt +3.0* / Δs +0.4) | 78.7 ± 0.9 (Δt +7.4* / Δs -0.1) | 53.2 ± 1.2 (Δt +2.3* / Δs -2.2) | 2-5 | all |
 | spectral-whiten +LF bandpred 2000 RGB-only | 88.2 ± 0.3 (Δt +1.6* / Δs +0.2) | 79.3 ± 0.8 (Δt +3.8* / Δs +0.0) | 55.5 ± 1.9 (Δt +2.6 / Δs -0.2) | 87.1 ± 0.4 (Δt +2.1* / Δs -0.6*) | 78.0 ± 0.9 (Δt +6.7* / Δs -0.8) | 58.0 ± 1.0 (Δt +6.7* / Δs +2.5*) | 5-5 | all |
 | spectral-whiten +LF bandpred 500 | 88.2 ± 0.4 (Δt +1.3* / Δs +0.2) | 78.7 ± 0.4 (Δt +2.9* / Δs -0.5) | 55.2 ± 1.3 (Δt +2.7 / Δs -0.5) | 86.8 ± 0.2 (Δt +1.9* / Δs -1.0) | 76.7 ± 0.2 (Δt +6.0* / Δs -1.9*) | 58.3 ± 2.3 (Δt +7.6* / Δs +2.6) | 3-3 | all |
 | spectral-whiten | 88.1 ± 0.3 (Δt +1.4*) | 79.3 ± 0.5 (Δt +3.8*) | 55.7 ± 1.4 (Δt +2.8*) | 87.7 ± 0.3 (Δt +2.7*) | 78.8 ± 0.7 (Δt +7.5*) | 55.4 ± 1.4 (Δt +4.2*) | 5-5 | all |
 | spectral-whiten (transform fitted on eurosat) | 88.1 ± 0.4 (Δt +1.5* / Δs +0.0) | 79.4 ± 0.7 (Δt +3.9* / Δs +0.2) | — | 87.8 ± 0.4 (Δt +2.7* / Δs +0.1) | 78.0 ± 0.9 (Δt +6.6* / Δs -0.9*) | — | 5-5 | all |
 | spectral-residual-unit | — | 77.9 ± 1.5 (Δt +2.3* / Δs -1.4*) | — | — | 76.4 ± 0.8 (Δt +5.0* / Δs -2.5*) | — | 5-5 | all |
+| spectral-whiten +10000 extra steps | 88.1 ± 0.4 (Δt +1.4* / Δs -0.0) | 77.6 ± 1.1 (Δt +1.9* / Δs -1.7*) | 57.4 ± 5.1 (Δt +4.4 / Δs +1.7) | 88.1 ± 0.2 (Δt +3.0* / Δs +0.4) | 78.7 ± 0.9 (Δt +7.4* / Δs -0.1) | 53.1 ± 1.1 (Δt +1.8 / Δs -2.3) | 4-5 | all |
 | mv-concat-learned | 87.0 ± 0.4 (Δt +0.3 / Δs -1.1*) | 77.6 ± 1.3 (Δt +2.1* / Δs -1.6*) | — | 86.7 ± 0.3 (Δt +1.7* / Δs -1.0*) | 77.3 ± 0.6 (Δt +6.0* / Δs -1.5*) | — | 5-5 | all |
 | mv-concat-fixed | 86.0 ± 0.4 (Δt -0.6 / Δs -2.0*) | 76.7 ± 1.2 (Δt +1.2 / Δs -2.6*) | — | 86.3 ± 0.4 (Δt +1.2* / Δs -1.4*) | 77.4 ± 0.9 (Δt +6.1* / Δs -1.4*) | — | 5-5 | all |
 | split-stem | 87.7 ± 0.2 (Δt +1.1* / Δs -0.4*) | 77.6 ± 1.2 (Δt +2.1* / Δs -1.7*) | 53.7 ± 1.6 (Δt +0.8 / Δs -2.0*) | 85.7 ± 0.4 (Δt +0.7* / Δs -2.0*) | 75.2 ± 0.8 (Δt +3.9* / Δs -3.6*) | 53.9 ± 2.3 (Δt +2.6* / Δs -1.5) | 5-5 | all |
@@ -168,7 +168,7 @@ Test accuracy (%), mean ± SD over seeds. Cells: mean ± SD (Δt / Δs), where h
 
 | regime | model | labels | method | test acc | Δ same input, no phase | Δw |
 |---|---|---|---|---:|---:|---:|
-| finetune | ResNet-50 | 100% | spectral-whiten +10000 extra steps | 87.8 ± 0.0 (n=3) | -0.2 | -0.2 |
+| finetune | ResNet-50 | 100% | spectral-whiten +10000 extra steps | 88.1 ± 0.4 (n=5) | -0.0 | -0.0 |
 | finetune | ResNet-50 | 100% | spectral-whiten +2000 extra steps | 88.3 ± 0.4 (n=5) | +0.2 | +0.2 |
 | finetune | ResNet-50 | 100% | spectral-whiten +LF bandpred 10000 | 88.0 ± 0.3 (n=5) | -0.1 | -0.1 |
 | finetune | ResNet-50 | 100% | spectral-whiten +LF bandpred 10000 [so2sat-lcz] | 68.4 ± 0.3 (n=3) | +0.2 | +0.2 |
@@ -179,7 +179,7 @@ Test accuracy (%), mean ± SD over seeds. Cells: mean ± SD (Δt / Δs), where h
 | finetune | ResNet-50 | 100% | spectral-whiten +LF bandpred 2000 on pool [so2sat-lcz] | 67.6 ± 0.6 (n=3) | -0.6 | -0.6 |
 | finetune | ResNet-50 | 100% | split-stem +LF bandpred 2000 | 87.5 ± 0.1 (n=3) | -0.2 | -0.5 |
 | finetune | ResNet-50 | 100% | timm-repeat +LF bandpred 2000 | 86.9 ± 0.5 (n=3) | +0.0 | -1.0* |
-| finetune | ResNet-50 | 10% | spectral-whiten +10000 extra steps | 77.2 ± 1.0 (n=3) | -2.0* | -2.0* |
+| finetune | ResNet-50 | 10% | spectral-whiten +10000 extra steps | 77.6 ± 1.1 (n=4) | -1.7* | -1.7* |
 | finetune | ResNet-50 | 10% | spectral-whiten +2000 extra steps | 79.1 ± 0.7 (n=5) | -0.1 | -0.1 |
 | finetune | ResNet-50 | 10% | spectral-whiten +LF bandpred 10000 | 79.4 ± 0.5 (n=5) | +0.1 | +0.1 |
 | finetune | ResNet-50 | 10% | spectral-whiten +LF bandpred 10000 [so2sat-lcz] | 65.4 ± 1.0 (n=3) | -0.4 | -0.4 |
@@ -190,8 +190,8 @@ Test accuracy (%), mean ± SD over seeds. Cells: mean ± SD (Δt / Δs), where h
 | finetune | ResNet-50 | 10% | spectral-whiten +LF bandpred 2000 on pool [so2sat-lcz] | 65.2 ± 2.3 (n=3) | -0.5 | -0.5 |
 | finetune | ResNet-50 | 10% | split-stem +LF bandpred 2000 | 77.7 ± 1.0 (n=3) | +0.5 | -1.5* |
 | finetune | ResNet-50 | 10% | timm-repeat +LF bandpred 2000 | 76.7 ± 1.2 (n=3) | +0.8 | -2.6 |
-| finetune | ResNet-50 | 1% | spectral-whiten +10000 extra steps | 59.8 ± 0.6 (n=2) | +5.3 | +5.3 |
-| finetune | ResNet-50 | 1% | spectral-whiten +2000 extra steps | 58.7 ± 1.7 (n=4) | +3.0* | +3.0* |
+| finetune | ResNet-50 | 1% | spectral-whiten +10000 extra steps | 57.4 ± 5.1 (n=4) | +1.7 | +1.7 |
+| finetune | ResNet-50 | 1% | spectral-whiten +2000 extra steps | 58.4 ± 1.6 (n=5) | +2.8* | +2.8* |
 | finetune | ResNet-50 | 1% | spectral-whiten +LF bandpred 10000 | 58.1 ± 1.1 (n=5) | +2.4* | +2.4* |
 | finetune | ResNet-50 | 1% | spectral-whiten +LF bandpred 2000 | 57.0 ± 1.5 (n=5) | +1.3 | +1.3 |
 | finetune | ResNet-50 | 1% | spectral-whiten +LF bandpred 2000 RGB-only | 55.5 ± 1.9 (n=5) | -0.2 | -0.2 |
@@ -199,7 +199,7 @@ Test accuracy (%), mean ± SD over seeds. Cells: mean ± SD (Δt / Δs), where h
 | finetune | ResNet-50 | 1% | timm-repeat +LF bandpred 2000 | 54.0 ± 2.5 (n=3) | +1.5* | -1.7 |
 | finetune | ViT-S/16 | 100% | spectral-whiten +10000 extra steps | 88.1 ± 0.2 (n=5) | +0.4 | +0.4 |
 | finetune | ViT-S/16 | 100% | spectral-whiten +2000 extra steps | 88.1 ± 0.2 (n=5) | +0.4* | +0.4* |
-| finetune | ViT-S/16 | 100% | spectral-whiten +LF bandpred 10000 | 87.1 ± 0.2 (n=3) | -0.7 | -0.7 |
+| finetune | ViT-S/16 | 100% | spectral-whiten +LF bandpred 10000 | 87.0 ± 0.2 (n=5) | -0.7* | -0.7* |
 | finetune | ViT-S/16 | 100% | spectral-whiten +LF bandpred 10000 [so2sat-lcz] | 65.2 ± 0.2 (n=3) | -5.8* | -5.8* |
 | finetune | ViT-S/16 | 100% | spectral-whiten +LF bandpred 10000 on pool [so2sat-lcz] | 64.7 ± 1.3 (n=3) | -6.3* | -6.3* |
 | finetune | ViT-S/16 | 100% | spectral-whiten +LF bandpred 2000 | 87.2 ± 0.4 (n=5) | -0.5 | -0.5 |
@@ -210,7 +210,7 @@ Test accuracy (%), mean ± SD over seeds. Cells: mean ± SD (Δt / Δs), where h
 | finetune | ViT-S/16 | 100% | timm-repeat +LF bandpred 2000 | 84.9 ± 0.3 (n=3) | +0.0 | -2.9* |
 | finetune | ViT-S/16 | 10% | spectral-whiten +10000 extra steps | 78.7 ± 0.9 (n=5) | -0.1 | -0.1 |
 | finetune | ViT-S/16 | 10% | spectral-whiten +2000 extra steps | 78.8 ± 0.7 (n=5) | -0.0 | -0.0 |
-| finetune | ViT-S/16 | 10% | spectral-whiten +LF bandpred 10000 | 77.3 ± 0.3 (n=3) | -1.3 | -1.3 |
+| finetune | ViT-S/16 | 10% | spectral-whiten +LF bandpred 10000 | 77.3 ± 0.2 (n=5) | -1.5* | -1.5* |
 | finetune | ViT-S/16 | 10% | spectral-whiten +LF bandpred 10000 [so2sat-lcz] | 61.4 ± 0.7 (n=3) | -7.1* | -7.1* |
 | finetune | ViT-S/16 | 10% | spectral-whiten +LF bandpred 10000 on pool [so2sat-lcz] | 62.0 ± 0.8 (n=3) | -6.5* | -6.5* |
 | finetune | ViT-S/16 | 10% | spectral-whiten +LF bandpred 2000 | 77.6 ± 1.1 (n=5) | -1.2 | -1.2 |
@@ -219,9 +219,9 @@ Test accuracy (%), mean ± SD over seeds. Cells: mean ± SD (Δt / Δs), where h
 | finetune | ViT-S/16 | 10% | spectral-whiten +LF bandpred 2000 on pool [so2sat-lcz] | 64.3 ± 0.5 (n=3) | -4.2* | -4.2* |
 | finetune | ViT-S/16 | 10% | split-stem +LF bandpred 2000 | 73.2 ± 0.5 (n=3) | -2.1 | -5.4* |
 | finetune | ViT-S/16 | 10% | timm-repeat +LF bandpred 2000 | 72.1 ± 1.7 (n=3) | +1.3 | -6.5* |
-| finetune | ViT-S/16 | 1% | spectral-whiten +10000 extra steps | 53.2 ± 1.2 (n=4) | -2.2 | -2.2 |
+| finetune | ViT-S/16 | 1% | spectral-whiten +10000 extra steps | 53.1 ± 1.1 (n=5) | -2.3 | -2.3 |
 | finetune | ViT-S/16 | 1% | spectral-whiten +2000 extra steps | 54.7 ± 1.3 (n=5) | -0.7 | -0.7 |
-| finetune | ViT-S/16 | 1% | spectral-whiten +LF bandpred 10000 | 59.5 ± 2.1 (n=3) | +3.8* | +3.8* |
+| finetune | ViT-S/16 | 1% | spectral-whiten +LF bandpred 10000 | 60.3 ± 1.9 (n=5) | +4.9* | +4.9* |
 | finetune | ViT-S/16 | 1% | spectral-whiten +LF bandpred 2000 | 58.7 ± 1.6 (n=5) | +3.2* | +3.2* |
 | finetune | ViT-S/16 | 1% | spectral-whiten +LF bandpred 2000 RGB-only | 58.0 ± 1.0 (n=5) | +2.5* | +2.5* |
 | finetune | ViT-S/16 | 1% | split-stem +LF bandpred 2000 | 52.8 ± 1.5 (n=3) | +0.4 | -2.9* |
@@ -249,7 +249,7 @@ Test accuracy (%), mean ± SD over seeds. Cells: mean ± SD (Δt / Δs), where h
 | frozen-adapter | ResNet-50 | 1% | spectral-whiten +LF bandpred 2000 RGB-only | 53.5 ± 2.4 (n=5) | -1.7 | -1.7 |
 | frozen-adapter | ResNet-50 | 1% | split-stem +LF bandpred 2000 | 50.6 ± 0.9 (n=3) | -0.8 | -5.3* |
 | frozen-adapter | ResNet-50 | 1% | timm-repeat +LF bandpred 2000 | 49.8 ± 1.0 (n=3) | -1.4 | -6.1* |
-| frozen-adapter | ViT-S/16 | 100% | spectral-whiten +LF bandpred 10000 | 76.3 ± 0.9 (n=3) | -3.0* | -3.0* |
+| frozen-adapter | ViT-S/16 | 100% | spectral-whiten +LF bandpred 10000 | 77.1 ± 1.6 (n=5) | -2.7* | -2.7* |
 | frozen-adapter | ViT-S/16 | 100% | spectral-whiten +LF bandpred 10000 [so2sat-lcz] | 59.3 ± 1.3 (n=3) | -4.9* | -4.9* |
 | frozen-adapter | ViT-S/16 | 100% | spectral-whiten +LF bandpred 10000 on pool [so2sat-lcz] | 59.3 ± 1.3 (n=3) | -4.9* | -4.9* |
 | frozen-adapter | ViT-S/16 | 100% | spectral-whiten +LF bandpred 2000 | 78.3 ± 2.0 (n=5) | -1.5 | -1.5 |
@@ -258,7 +258,7 @@ Test accuracy (%), mean ± SD over seeds. Cells: mean ± SD (Δt / Δs), where h
 | frozen-adapter | ViT-S/16 | 100% | spectral-whiten +LF bandpred 2000 on pool [so2sat-lcz] | 59.1 ± 1.1 (n=3) | -5.2* | -5.2* |
 | frozen-adapter | ViT-S/16 | 100% | split-stem +LF bandpred 2000 | 72.9 ± 1.9 (n=3) | +0.3 | -6.5* |
 | frozen-adapter | ViT-S/16 | 100% | timm-repeat +LF bandpred 2000 | 75.0 ± 0.9 (n=3) | +1.0 | -4.4* |
-| frozen-adapter | ViT-S/16 | 10% | spectral-whiten +LF bandpred 10000 | 69.0 ± 1.2 (n=3) | -3.3* | -3.3* |
+| frozen-adapter | ViT-S/16 | 10% | spectral-whiten +LF bandpred 10000 | 70.1 ± 1.7 (n=5) | -2.5* | -2.5* |
 | frozen-adapter | ViT-S/16 | 10% | spectral-whiten +LF bandpred 10000 [so2sat-lcz] | 57.2 ± 0.9 (n=3) | -3.3* | -3.3* |
 | frozen-adapter | ViT-S/16 | 10% | spectral-whiten +LF bandpred 10000 on pool [so2sat-lcz] | 56.3 ± 1.3 (n=3) | -4.2* | -4.2* |
 | frozen-adapter | ViT-S/16 | 10% | spectral-whiten +LF bandpred 2000 | 69.7 ± 1.0 (n=5) | -2.9* | -2.9* |
@@ -267,7 +267,7 @@ Test accuracy (%), mean ± SD over seeds. Cells: mean ± SD (Δt / Δs), where h
 | frozen-adapter | ViT-S/16 | 10% | spectral-whiten +LF bandpred 2000 on pool [so2sat-lcz] | 56.4 ± 0.9 (n=3) | -4.1* | -4.1* |
 | frozen-adapter | ViT-S/16 | 10% | split-stem +LF bandpred 2000 | 65.4 ± 2.1 (n=3) | -1.1 | -6.9* |
 | frozen-adapter | ViT-S/16 | 10% | timm-repeat +LF bandpred 2000 | 67.1 ± 3.2 (n=3) | +1.5 | -5.2 |
-| frozen-adapter | ViT-S/16 | 1% | spectral-whiten +LF bandpred 10000 | 55.4 ± 0.4 (n=3) | +1.5 | +1.5 |
+| frozen-adapter | ViT-S/16 | 1% | spectral-whiten +LF bandpred 10000 | 54.9 ± 0.8 (n=5) | +1.2 | +1.2 |
 | frozen-adapter | ViT-S/16 | 1% | spectral-whiten +LF bandpred 2000 | 53.7 ± 2.2 (n=5) | -0.0 | -0.0 |
 | frozen-adapter | ViT-S/16 | 1% | spectral-whiten +LF bandpred 2000 RGB-only | 53.2 ± 2.0 (n=5) | -0.5 | -0.5 |
 | frozen-adapter | ViT-S/16 | 1% | split-stem +LF bandpred 2000 | 48.8 ± 2.4 (n=3) | +1.3 | -5.1 |
@@ -287,17 +287,17 @@ Test accuracy (%), mean ± SD over seeds. Cells: mean ± SD (Δt / Δs), where h
 | frozen-none | ResNet-50 | 1% | spectral-whiten +LF bandpred 2000 RGB-only | 39.1 ± 0.8 (n=5) | -2.2 | -2.2 |
 | frozen-none | ResNet-50 | 1% | split-stem +LF bandpred 2000 | 50.3 ± 0.4 (n=3) | +9.8 (n=1) | +9.1 (n=1) |
 | frozen-none | ResNet-50 | 1% | timm-repeat +LF bandpred 2000 | 46.5 ± 0.5 (n=3) | +3.4 (n=1) | +4.7 (n=1) |
-| frozen-none | ViT-S/16 | 100% | spectral-whiten +LF bandpred 10000 | 77.8 ± 0.2 (n=3) | +19.7 (n=1) | +19.7 (n=1) |
+| frozen-none | ViT-S/16 | 100% | spectral-whiten +LF bandpred 10000 | 77.4 ± 0.7 (n=5) | +18.9* | +18.9* |
 | frozen-none | ViT-S/16 | 100% | spectral-whiten +LF bandpred 2000 | 77.0 ± 0.5 (n=5) | +18.8* | +18.8* |
 | frozen-none | ViT-S/16 | 100% | spectral-whiten +LF bandpred 2000 RGB-only | 69.5 ± 0.8 (n=5) | +11.5* | +11.5* |
 | frozen-none | ViT-S/16 | 100% | split-stem +LF bandpred 2000 | 72.8 ± 0.6 (n=3) | +13.7 (n=1) | +13.9 (n=1) |
 | frozen-none | ViT-S/16 | 100% | timm-repeat +LF bandpred 2000 | 71.6 ± 0.3 (n=3) | +12.0 (n=1) | +13.5 (n=1) |
-| frozen-none | ViT-S/16 | 10% | spectral-whiten +LF bandpred 10000 | 71.6 ± 0.2 (n=3) | +18.7 (n=1) | +18.7 (n=1) |
+| frozen-none | ViT-S/16 | 10% | spectral-whiten +LF bandpred 10000 | 71.0 ± 0.9 (n=5) | +18.1* | +18.1* |
 | frozen-none | ViT-S/16 | 10% | spectral-whiten +LF bandpred 2000 | 70.2 ± 0.3 (n=5) | +17.7* | +17.7* |
 | frozen-none | ViT-S/16 | 10% | spectral-whiten +LF bandpred 2000 RGB-only | 62.8 ± 0.9 (n=5) | +10.4* | +10.4* |
 | frozen-none | ViT-S/16 | 10% | split-stem +LF bandpred 2000 | 66.6 ± 0.5 (n=3) | +14.4 (n=1) | +13.6 (n=1) |
 | frozen-none | ViT-S/16 | 10% | timm-repeat +LF bandpred 2000 | 64.9 ± 0.7 (n=3) | +11.2 (n=1) | +12.9 (n=1) |
-| frozen-none | ViT-S/16 | 1% | spectral-whiten +LF bandpred 10000 | 59.1 ± 0.5 (n=3) | +17.8 (n=1) | +17.8 (n=1) |
+| frozen-none | ViT-S/16 | 1% | spectral-whiten +LF bandpred 10000 | 59.1 ± 0.8 (n=5) | +17.6* | +17.6* |
 | frozen-none | ViT-S/16 | 1% | spectral-whiten +LF bandpred 2000 | 57.4 ± 0.6 (n=5) | +15.7* | +15.7* |
 | frozen-none | ViT-S/16 | 1% | spectral-whiten +LF bandpred 2000 RGB-only | 47.7 ± 0.5 (n=5) | +6.3* | +6.3* |
 | frozen-none | ViT-S/16 | 1% | split-stem +LF bandpred 2000 | 54.1 ± 0.2 (n=3) | +12.0 (n=1) | +12.4 (n=1) |
@@ -327,7 +327,7 @@ all bands: the adapted model; RGB, original layer: the adapted backbone fed R, G
 | R1s-lf-bp-r | ResNet-50 | spectral-whiten | bandpred | 2000 | 0.0003 | 2 | 69.6 | 58.9 | 61.4 | 0.80 |
 | R1s-lf-bp-r | ResNet-50 | spectral-whiten | bandpred | 10000 | 0.0003 | 2 | 73.6 | 64.2 | 66.8 | 0.72 |
 | R1s-lf-bp-v | ViT-S/16 | spectral-whiten | bandpred | 2000 | 0.0003 | 2 | 75.8 | 67.0 | 64.2 | 0.13 |
-| R1s-lf-bp-v | ViT-S/16 | spectral-whiten | bandpred | 10000 | 0.0003 | 1 | 77.3 | 64.5 | 64.0 | 0.23 |
+| R1s-lf-bp-v | ViT-S/16 | spectral-whiten | bandpred | 10000 | 0.0003 | 2 | 76.7 | 63.7 | 63.9 | 0.25 |
 | R1s-lf-rgb-r | ResNet-50 | spectral-whiten | bandpred (RGB only) | 2000 | 0.0003 | 2 | 60.4 | 55.0 | 57.2 | 0.57 |
 | R1s-lf-rgb-v | ViT-S/16 | spectral-whiten | bandpred (RGB only) | 2000 | 0.0003 | 2 | 68.6 | 67.4 | 61.7 | 0.05 |
 | R2-lf-r | ResNet-50 | spectral-whiten | bandpred | 2000 | 0.0003 | 3 | 60.6 | 58.2 | 58.4 | 0.60 |
