@@ -143,6 +143,30 @@ def done(cfg: RunConfig) -> bool:
     return (RESULTS / cfg.exp / f"{cfg.run_id()}.json").exists()
 
 
+def claim(cfg: RunConfig, owner: str, max_age_s: float = 5400) -> bool:
+    """Atomically claim a run so that two workers (Slurm arrays on different queues, the local worker)
+    never run it twice. A claim older than ``max_age_s`` or held by the same owner (a requeued task)
+    is taken over."""
+    import time as _t
+    d = RESULTS / cfg.exp / ".claims"
+    d.mkdir(parents=True, exist_ok=True)
+    f = d / cfg.run_id()
+    try:
+        fd = os.open(f, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        os.write(fd, owner.encode())
+        os.close(fd)
+        return True
+    except FileExistsError:
+        try:
+            held, age = f.read_text(), _t.time() - f.stat().st_mtime
+        except FileNotFoundError:
+            return claim(cfg, owner, max_age_s)
+        if held == owner or age > max_age_s:
+            f.write_text(owner)
+            return True
+        return False
+
+
 def pick_lr() -> None:
     choice: dict[str, dict[str, float]] = {}
     for f in list((RESULTS / "E1").glob("*.json")) + list((RESULTS / "E1b").glob("*.json")):
@@ -209,6 +233,10 @@ def main() -> None:
         cfg = runs[a.index]  # with --budgets the index refers to the filtered list
         if done(cfg) and not a.force:
             print("skip", cfg.run_id())
+            return
+        owner = f"slurm-{os.environ.get('SLURM_ARRAY_JOB_ID', os.environ.get('SLURM_JOB_ID', 'local'))}_{a.index}"
+        if not a.force and not claim(cfg, owner):
+            print("claimed elsewhere, skip", cfg.run_id())
             return
         rec = run(cfg, RESULTS)
         print(cfg.run_id(), {k: rec.get(k) for k in ("test_acc", "val_acc", "train_time_s")})
