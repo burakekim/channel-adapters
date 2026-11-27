@@ -1882,3 +1882,13 @@ R1-cm:  # compute-matched control: no label-free phase, the same number of extra
   lr: from_E1
   mode: finetune
   extra_steps: [2000, 10000]
+
+R5-fr:  # P5: the ViT 1x1-conv adapters whose selected rate moved to 0.3 with the extended grid; 5 seeds
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [pseudo-rgb-init-rgb, pseudo-rgb-init-lda]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2, 3, 4]
+  lr: from:O-LRF+O-LRFb+R5-lrv
+  mode: frozen
