@@ -1316,3 +1316,67 @@ R1-scr2-v:
   lf_obj: [bandpred, maskpatch]
   lf_lr: [3.0e-4]
   lf_steps: 2000
+
+R3-ft:  # P3 main: four composites through one shared backbone, fine-tuned; learning rate selected in R3-lrft-*
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [mv-concat-fixed, mv-concat-learned, mv-mean-learned]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2, 3, 4]
+  lr: from:R3-lrft-r+R3-lrft-v
+  mode: finetune
+
+R3-fr:  # frozen backbone, learned per-view projections + head
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [mv-concat-learned, mv-mean-learned]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2, 3, 4]
+  lr: from:R3-lrfr
+  mode: frozen
+
+R2-gate:  # P2 So2Sat (official test, 24,188 images): no-training probes, including the gate (all bands vs RGB)
+  dataset: so2sat-lcz
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [rgb-only, timm-repeat, spectral-whiten, blend-cir, ens-natural+cir+swirc+agri, ens-natural+natural]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: probe
+  probe_budgets: [1.0, 0.1]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+R2-lrft-r:  # So2Sat fine-tune learning-rate sweeps, seed 0, 100% (50k images), own sweep per method
+  dataset: so2sat-lcz
+  model: [resnet50.a1_in1k]
+  adapter: [rgb-only, timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [1.0e-3, 3.0e-3, 1.0e-2]
+  mode: finetune
+
+R2-lrft-v:
+  dataset: so2sat-lcz
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [rgb-only, timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [1.0e-4, 3.0e-4, 1.0e-3]
+  mode: finetune
+
+R2-lrfr:  # So2Sat frozen protocol sweeps (5 epochs of 50k images = 980 steps)
+  dataset: so2sat-lcz
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [1.0e-3, 3.0e-3, 1.0e-2, 3.0e-2]
+  mode: frozen
+  frozen_steps: 980
