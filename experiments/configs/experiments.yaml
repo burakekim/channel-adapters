@@ -2349,6 +2349,52 @@ R2s:  # DL4GAM main: 5 seeds, 100% and 10% of training patches, learning rate se
   band_order: [native]
   budget: [1.0, 0.1]
   seed: [0, 1, 2, 3, 4]
-  lr: from:R2s-lr-r-segft+R2s-lr-r-segfrozen+R2s-lr-v-segft+R2s-lr-v-segfrozen
+  lr: from:R2s-lr-r-segft+R2s-lr-r-segfrozen+R2s-lr-v-segft+R2s-lr-v-segfrozen+R2s-lr2-r-segft+R2s-lr2-r-segfrozen+R2s-lr2-v-segft+R2s-lr2-v-segfrozen
   mode: [segft, segfrozen]
+  batch_size: 32
+
+# DL4GAM sweeps: one more rate where the optimum sat at an edge
+
+R2s-lr2-r-segft:
+  dataset: dl4gam
+  model: [resnet50.a1_in1k]
+  adapter: [rgb-only, timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [1.0e-2]
+  mode: segft
+  batch_size: 32
+
+R2s-lr2-r-segfrozen:
+  dataset: dl4gam
+  model: [resnet50.a1_in1k]
+  adapter: [rgb-only, timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [3.0e-4]
+  mode: segfrozen
+  batch_size: 32
+
+R2s-lr2-v-segft:
+  dataset: dl4gam
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [rgb-only, timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [3.0e-3]
+  mode: segft
+  batch_size: 32
+
+R2s-lr2-v-segfrozen:
+  dataset: dl4gam
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [rgb-only, timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [3.0e-4]
+  mode: segfrozen
   batch_size: 32
