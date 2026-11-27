@@ -528,6 +528,7 @@ ADAPTERS = {
     "spectral-residual-eps0": _spectral_residual(0.0),
     "spectral-residual-unit": _spectral_transform("unit"),
     "spectral-whiten": _spectral_transform("whiten"),
+    "spectral-whiten-fold": None,  # set below: spectral-whiten folded into the first layer
     "act-matched-timm": _act_matched("timm-repeat"),
     "act-matched-wavelength": _act_matched("wavelength-init"),
     "index-stem": _index_stem,
@@ -541,6 +542,25 @@ NEEDS_CALIB = {"spectral-residual", "spectral-residual-eps0", "spectral-residual
                "log-timm", "log-split-stem"}
 
 FIRST_LAYER_LR_MULT = {"stem-lr10": 10.0}
+
+def _spectral_whiten_fold(model, n_bands, rgb, bands=None, calib=None):
+    """spectral-whiten with its fixed band transform T folded into the first layer: conv(W, T x) = conv(W T, x).
+    Same function at initialisation, but training then updates W T on the raw bands, so the inputs are no
+    longer decorrelated during training (separates the starting point from the preconditioning)."""
+    ADAPTERS["spectral-whiten"](model, n_bands, rgb, bands, calib)
+    wrapper = first_layer_module(model)
+    conv, t = wrapper.module, wrapper.t
+    folded = torch.einsum("ocij,cn->onij", conv.weight.detach(), t.to(conv.weight.dtype))
+    new = _clone_conv(conv, n_bands)
+    with torch.no_grad():
+        new.weight.copy_(folded)
+        if conv.bias is not None:
+            new.bias.copy_(conv.bias)
+    set_submodule(model, first_layer_name(model), new)
+
+
+ADAPTERS["spectral-whiten-fold"] = _spectral_whiten_fold
+NEEDS_CALIB.add("spectral-whiten-fold")
 
 # Functions name -> adapter (or None) for parametrised names; adapters_overnight registers one.
 RESOLVERS: list = []

@@ -432,3 +432,19 @@ def test_lora_and_partial_parameters():
     assert all(any(p is q for q in ps) for p in lora)
     r = build_model("resnet50", num_classes=10, pretrained=False)
     assert len(partial_parameters(r, "stage1tune")) > len(partial_parameters(r, "normtune")) / 10
+
+
+@pytest.mark.parametrize("name", MODELS)
+def test_spectral_whiten_fold_matches_at_init(name):
+    rgb = [SBD_BANDS.index(b) for b in RGB_NAMES]
+    calib = fake_calib(12)
+    x = F.interpolate(calib["x"][:2], size=64)
+    outs = {}
+    for a in ("spectral-whiten", "spectral-whiten-fold"):
+        torch.manual_seed(1)
+        m = build_model(name, num_classes=10, img_size=64, pretrained=False).eval()
+        adapt_model(m, a, 12, rgb, bands=list(SBD_BANDS), calib=calib)
+        with torch.no_grad():
+            outs[a] = m(x)
+    assert isinstance(first_layer_module(m), torch.nn.Conv2d)
+    assert torch.allclose(outs["spectral-whiten"], outs["spectral-whiten-fold"], atol=1e-3)

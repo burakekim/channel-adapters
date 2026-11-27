@@ -57,7 +57,7 @@ def load_lr_choice() -> dict:
 LR_PARENT.update({
     "split-stem-extra": "split-stem", "split-mlp": "split-stem", "split-gate": "split-stem", "split-rand0.1": "split-stem",
     "split-tile-a0.01": "split-stem", "split-tile-a0.1": "split-stem", "split-tile-a1": "split-stem",
-    "vit-extra-tokens": "split-stem", "late-fusion": "split-stem",
+    "vit-extra-tokens": "split-stem", "late-fusion": "split-stem", "spectral-whiten-fold": "split-stem",
 })
 SELECT_KEYS = ("dataset", "model", "adapter", "band_order", "mode", "schedule", "frozen_steps", "calib_mode")
 
