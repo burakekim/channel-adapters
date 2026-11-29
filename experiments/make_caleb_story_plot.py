@@ -93,7 +93,7 @@ def ci(v):
 
 def main():
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 11})
-    fig, axes = plt.subplots(1, 2, figsize=(11.5, 9.2), sharey=True, facecolor=SURFACE)
+    fig, axes = plt.subplots(1, 2, figsize=(11.5, 7.0), sharey=True, facecolor=SURFACE)
     width, gap = 0.19, 0.02
     report = []
     for ax, (title, get) in zip(axes, [("frozen network (linear probe)", frozen), ("whole network fine-tuned", finetuned)]):
@@ -119,19 +119,8 @@ def main():
         ax.tick_params(axis="y", length=0, colors=INK2)
         ax.tick_params(axis="x", length=0)
     axes[0].set_ylabel("test accuracy (%)", color=INK2)
-    fig.legend(loc="upper left", ncol=1, frameon=False, fontsize=10.5, bbox_to_anchor=(0.05, 0.325))
-    notes = [
-        "Similar-but-Different (12 Sentinel-2 bands), 10% of the labels. Bars: mean; whiskers: 95% confidence interval over 5 seeds",
-        "(frozen composites: 3 labelled subsets).",
-        "Frozen panel: nothing but the linear classifier is trained, so residual bands add almost nothing to RGB (their extra filters start",
-        "at 0.1x the nearest RGB filter and only become useful once trained).",
-        "Fine-tuned composites: one shared network sees each composite through its own learned 1x1 conv; embeddings concatenated.",
-        "SSL pretraining: 2,000 steps on the unlabeled training images, before any labels. Shown: reconstruct hidden non-RGB bands, the",
-        "best of 7 objectives on validation. Also tried: reconstruct masked patches; distill the RGB model (pooled features, or per patch);",
-        "agreement between two random band subsets (with or without an RGB-distillation anchor); reconstruct bands + distill.",
-    ]
-    fig.text(0.05, 0.175, "\n".join(notes), fontsize=9, color=INK2, va="top", linespacing=1.45)
-    fig.tight_layout(rect=(0.02, 0.33, 1, 1))
+    fig.legend(loc="upper left", ncol=1, frameon=False, fontsize=10.5, bbox_to_anchor=(0.05, 0.2))
+    fig.tight_layout(rect=(0.02, 0.21, 1, 1))
     out = RES / "caleb_story.png"
     fig.savefig(out, dpi=160, facecolor=SURFACE)
     for row in report:
