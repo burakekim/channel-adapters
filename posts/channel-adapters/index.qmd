@@ -108,9 +108,3 @@ Numbers are ResNet-50 / ViT-S/16, against timm's default at the same level of tr
 | have few labels and no extra images | Fit the transform on your labelled images or another dataset. With very few labels, training only the first layer is nearly as good as fine-tuning. | as above |
 
 (Realistically, the answer to the last two rows is also "go get more labels".)
-
-## Links
-
-- Code and every run: [github.com/burakekim/channel-adapters](https://github.com/burakekim/channel-adapters)
-- Dataset: [Similar-but-Different](https://huggingface.co/datasets/calebrob6/similar-but-different)
-- timm's [`adapt_input_conv`](https://github.com/huggingface/pytorch-image-models/blob/12c4939be518a6d02d5d3b47b0b2bed49ad32312/timm/models/_manipulate.py#L293)
