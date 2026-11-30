@@ -1,6 +1,6 @@
 ---
-title: "More Bands Than Kernels: How to Adapt an RGB Model to Multispectral Imagery"
-description: "Embedding multispectral imagery with a frozen RGB model leaves a lot on the table. What to do instead depends on whether you can train, and on how many labels and images you have."
+title: "Mind the First Layer: How Should You Adapt an RGB Model to Multispectral Imagery?"
+description: "We compare ways to feed Sentinel-2 to ImageNet models, from timm's default to self-supervised pretraining. Spoiler: just training the first layer beats a frozen model by 9 to 14 points."
 author:
   - Burak Ekim
   - Caleb Robinson
