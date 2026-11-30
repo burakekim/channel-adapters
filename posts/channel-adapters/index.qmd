@@ -81,7 +81,7 @@ The obvious explanations do not hold. It is not the normalisation after the firs
 
 ## The first layer to train: RGB at full strength, and new filters for what RGB doesn't explain
 
-The best first layer we found, which we call **residual bands**, does three things. R, G and B go through the pretrained filters at full strength. Every other band is replaced by the part that R, G, B and the shorter-wavelength bands cannot predict, using a fixed linear transform fitted on unlabeled pixels before training. And each of those bands gets its own new filter (code at the end). On a frozen network, training this first layer beats training timm's tiling by 5.7 / 5.7 points. Fine-tuned with 10% of labels, it beats timm's default by 3.8 / 7.5, and also on ConvNeXt-T (+5.1) and DINOv2 (+8.8). The transform needs only pixel statistics, and it travels: fitted on EuroSAT and applied here, it lands within 0.9 points of fitting it here. <!-- result -->
+The best first layer we found, which we call **residual bands**, does three things. R, G and B go through the pretrained filters at full strength. Every other band is replaced by the part that R, G, B and the shorter-wavelength bands cannot predict, using a fixed linear transform fitted on unlabeled pixels before training. And each of those bands gets its own new filter. On a frozen network, training this first layer beats training timm's tiling by 5.7 / 5.7 points. Fine-tuned with 10% of labels, it beats timm's default by 3.8 / 7.5, and also on ConvNeXt-T (+5.1) and DINOv2 (+8.8). The transform needs only pixel statistics, and it travels: fitted on EuroSAT and applied here, it lands within 0.9 points of fitting it here. <!-- result -->
 
 ## With lots of labels, fine-tune everything
 
@@ -108,47 +108,6 @@ Numbers are ResNet-50 / ViT-S/16, against timm's default at the same level of tr
 | have few labels and no extra images | Fit the transform on your labelled images or another dataset. With very few labels, training only the first layer is nearly as good as fine-tuning. | as above |
 
 (Realistically, the answer to the last two rows is also "go get more labels".)
-
-## Try it
-
-Residual bands is a fixed transform in front of a first layer that keeps the RGB filters intact. A simplified version of the module we used:
-
-```python
-import torch
-import torch.nn as nn
-
-def residual_transform(pixels, rgb, others):
-    """pixels: (bands, n) standardised unlabeled pixels. rgb: positions of R, G, B.
-    others: the remaining bands, shortest wavelength first."""
-    pixels = pixels.double()
-    T = torch.eye(pixels.shape[0], dtype=torch.float64)
-    done = list(rgb)
-    for i in others:  # keep only what R, G, B and the shorter bands cannot predict
-        basis = (T[done] @ pixels).T
-        T[i] -= torch.linalg.lstsq(basis, pixels[i, :, None]).solution[:, 0] @ T[done]
-        done.append(i)
-    return T.float()
-
-class ResidualBands(nn.Module):
-    def __init__(self, conv, T, rgb, nearest):
-        """conv: the pretrained 3-channel first layer. nearest[b]: 0, 1 or 2, the RGB
-        filter closest to band b in wavelength."""
-        super().__init__()
-        self.register_buffer("T", T)
-        w = conv.weight.detach()
-        self.conv = nn.Conv2d(len(nearest), conv.out_channels, conv.kernel_size,
-                              conv.stride, conv.padding, bias=conv.bias is not None)
-        new = 0.1 * w[:, nearest]  # extra bands: small copies of the nearest filter
-        new[:, rgb] = w            # R, G, B: the pretrained filters at full strength
-        self.conv.weight.data.copy_(new)
-        if conv.bias is not None:
-            self.conv.bias.data.copy_(conv.bias.data)
-
-    def forward(self, x):
-        return self.conv(torch.einsum("ij,bjhw->bihw", self.T, x))
-```
-
-Load the model with `in_chans=3` so the first layer keeps its pretrained weights, then replace it (`model.conv1` for a ResNet, `model.patch_embed.proj` for a ViT).
 
 ## Links
 
