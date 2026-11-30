@@ -25,6 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 POST = ROOT / "posts" / "channel-adapters" / "index.qmd"
 NUMBERS = ROOT / "posts" / "channel-adapters" / "numbers.json"
+NUMBERS_V2 = ROOT / "posts" / "channel-adapters" / "numbers_v2.json"   # make_post_v2.py
 RESULTS = ROOT / "results"
 
 text = POST.read_text()
@@ -37,7 +38,10 @@ for exp in sorted(set(re.findall(r"TODO\(results: (E\d\w*)", text))):
 
 # 1. literal numbers inside sentences tagged as results: `<!-- result -->` marks a line
 if NUMBERS.exists():
-    allowed = {round(abs(float(v)), 1) for v in json.loads(NUMBERS.read_text()).values() if isinstance(v, (int, float))}
+    allowed = set()
+    for f in (NUMBERS, NUMBERS_V2):
+        if f.exists():
+            allowed |= {round(abs(float(v)), 1) for v in json.loads(f.read_text()).values() if isinstance(v, (int, float))}
     for line in text.splitlines():
         if "<!-- result -->" not in line:
             continue
