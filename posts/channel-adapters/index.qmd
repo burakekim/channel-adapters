@@ -1,6 +1,6 @@
 ---
 title: "More Bands Than Kernels: How to Adapt an RGB Model to Multispectral Imagery"
-description: "timm's default way of feeding Sentinel-2 to an RGB model is fine if you fine-tune with lots of labels, and leaves points on the table everywhere else. What to do instead depends on what you can afford to train."
+description: "Embedding multispectral imagery with a frozen RGB model leaves a lot on the table. What to do instead depends on whether you can train, and on how many labels and images you have."
 author:
   - Burak Ekim
   - Caleb Robinson
@@ -11,7 +11,7 @@ draft: true
 
 Most pretrained vision models expect three input channels. Sentinel-2 records thirteen. To use an ImageNet model on it, you have to change its first layer, and most people let timm do that by passing `in_chans=13`. We wanted to know how much that default costs. Here we ask why, whether other ways of building the first layer without labels do better, and whether the size of the first layer's output (its activation magnitude) is what matters. What to do turned out to depend less on the architecture than on how much of the model you can afford to train.
 
-> **Spoiler:** Leaving the first layer untrained costs the most. If nothing can train, show the frozen model a few standard false-colour composites instead of timm's tiling. If anything trains, keep the RGB filters at full strength (timm shrinks them) and give the other bands their own filters on what RGB doesn't already explain. With lots of labels, fine-tune everything; with very few, training only the first layer gets you nearly as far. Self-supervised pretraining on unlabeled images helped the frozen features but barely helped fine-tuning.
+> **Spoiler:** Embedding multispectral imagery with a frozen RGB model leaves a lot on the table: training just the first layer adds 9 to 14 points, and fine-tuning everything adds 23 to 26. If you can't train anything, show the frozen model a few false-colour composites instead of timm's tiling. If you can, keep the RGB filters at full strength and give the other bands their own filters. With lots of labels, fine-tune everything; with very few, training only the first layer gets you nearly as far. Self-supervised pretraining on unlabeled images helped the frozen features a lot and the fine-tuned models barely.
 
 ## What timm does
 
@@ -35,41 +35,49 @@ It tiles the red, green and blue filters across the bands in input order, then m
 
 ## Setup
 
-Most numbers are on [Similar-but-Different](https://geospatialml.com/posts/similar-but-different/), a Sentinel-2 land-cover dataset built so that RGB alone is not enough, with an ImageNet ResNet-50 and ViT-S/16. We compare three levels of training, each with 100%, 10% and 1% of the labels:
+All numbers are on [Similar-but-Different](https://geospatialml.com/posts/similar-but-different/), a Sentinel-2 land-cover dataset built so that RGB alone is not enough, mostly with an ImageNet ResNet-50 and ViT-S/16. We compare three levels of training, with 100%, 10% and 1% of the labels:
 
 - **Nothing trained.** The network stays frozen; a linear classifier is fitted on its features.
 - **First layer trained.** The network stays frozen; the first layer and a linear classifier are trained.
 - **Everything trained.** Full fine-tuning.
 
-## timm's tiling is a false-colour picture nobody chose
+## timm's default averages the bands into the RGB filters
 
-Each pretrained filter adds up every band that landed on it, so timm hands the network a blend of bands mapped onto red, green and blue, decided by the band order. When nothing trains, that picture matters: across 31 band orders, the same frozen ResNet-50 scores anywhere from 57.9% to 65.6% (ViT-S/16: 57.9% to 63.9%). Once anything trains, it stops mattering: after fine-tuning, five band orders land within 0.6 / 0.4 points of each other. <!-- result -->
+Each pretrained filter adds up every band that landed on it, so timm hands the network a blend of bands mapped onto red, green and blue, decided only by the band order. In other words, a false-colour picture nobody chose. When nothing trains, that picture matters: across 31 band orders, the same frozen ResNet-50 moves over a range of 7.7 points (ViT-S/16: 6.0). Once the network trains, it stops mattering: five band orders land within 0.6 / 0.4 points of each other. <!-- result -->
 
-## If nothing can train, choose the picture on purpose
-
-The standard colour-infrared composite (NIR, red, green) beats timm's tiling by 5.6 / 5.8 points. Running the frozen network on four standard composites (natural colour, colour-infrared, SWIR, agriculture) and concatenating the embeddings beats it by 12.1 / 13.2. The gain comes from the different views and not from the bigger embedding: the natural-colour composite fed twice scores 60.6% / 58.2%. It holds on DINOv2 (76.2% vs 62.1%) and ConvNeXt-T (74.4% vs 62.7%). <!-- result -->
-
-A PCA projection of all bands to three channels gains less, 1 to 3 points depending on the classifier.
-
-## Leaving the first layer untrained leaves a lot on the table
-
-Even the best untrained option is beaten by training just the first layer. With all labels, four composites reach 72.8% / 73.1%; a trained first layer on the frozen network reaches 75.3% / 79.8%, and timm's tiling with nothing trained only 60.7% / 59.9%. <!-- result -->
-
-::: {.light-content .column-page}
-![Test accuracy for each level of training, with timm's tiling (dashed) and residual bands (solid, defined below), mean over 5 seeds.](fig_regimes.png){fig-alt="Two line charts, ResNet-50 and ViT-S/16, of test accuracy against the fraction of labels (1%, 10%, 100%). Five lines: nothing trained with timm's tiling is lowest; first layer trained with timm's tiling and with residual bands are in the middle; everything trained with timm's tiling and with residual bands are highest. Residual bands are above timm's tiling at every point. At 1% labels, first layer trained with residual bands nearly meets everything trained."}
+::: {.light-content}
+![Accuracy of each band order relative to the dataset's own order, all labels. Frozen, every order is a different picture; fine-tuned, the order no longer matters.](fig_band_order.png){fig-alt="Strip plot for ResNet-50 and ViT-S/16. Thirty-one grey dots for the frozen network spread over about 7 points around zero; five orange dots for the fine-tuned network sit within half a point of zero."}
 :::
 
-::: {.dark-content .column-page}
-![Test accuracy for each level of training, with timm's tiling (dashed) and residual bands (solid, defined below), mean over 5 seeds.](fig_regimes_dark.png){fig-alt="Two line charts, ResNet-50 and ViT-S/16, of test accuracy against the fraction of labels (1%, 10%, 100%). Five lines: nothing trained with timm's tiling is lowest; first layer trained with timm's tiling and with residual bands are in the middle; everything trained with timm's tiling and with residual bands are highest. Residual bands are above timm's tiling at every point. At 1% labels, first layer trained with residual bands nearly meets everything trained."}
+::: {.dark-content}
+![Accuracy of each band order relative to the dataset's own order, all labels. Frozen, every order is a different picture; fine-tuned, the order no longer matters.](fig_band_order_dark.png){fig-alt="Strip plot for ResNet-50 and ViT-S/16. Thirty-one grey dots for the frozen network spread over about 7 points around zero; five orange dots for the fine-tuned network sit within half a point of zero."}
 :::
 
-## Shrinking the RGB filters costs accuracy, and the output size is only part of why
+If the frozen network only ever sees a picture, it is better to choose the picture on purpose. A PCA of all bands to three channels beats timm's tiling by 2.3 / 3.5 points (ResNet-50 / ViT-S/16), and the standard colour-infrared composite (NIR, red, green) by 5.6 / 5.8. Running the frozen network on four standard composites (natural colour, colour-infrared, SWIR, agriculture) and concatenating the embeddings beats it by 12.1 / 13.2. That gain comes from the different views and not from the bigger embedding: the natural-colour composite fed twice scores 60.6% / 58.2%. <!-- result -->
 
-timm multiplies every filter by 3/N, so with 12 bands the RGB filters the network was trained with arrive at a quarter of their strength. Keeping the tiling but leaving the RGB filters at full strength helps all four models we fine-tuned, most when labels are scarce. ResNet and ViT react differently: ViT-S/16 pays more with 10% of labels (3.8 vs 0.9 points), but with 1% ResNet-50 pays too (3.4). <!-- result -->
+::: {.light-content}
+![Frozen network, nothing trained, all labels. Each bar is a different way of turning 12 bands into what the RGB filters see.](fig_untrained.png){fig-alt="Horizontal bar charts for ResNet-50 and ViT-S/16. From bottom: RGB only and timm's default near 60%, PCA to 3 channels about 63%, colour-infrared about 66%, four composites concatenated about 73%."}
+:::
 
-Is it just the size of the first layer's output? Partly. Rescaling timm's first layer so that its outputs match the RGB layer's in size, while keeping the tiled blend, recovers 2.2 of the 4.8 points that full-strength RGB filters recover on ViT-S/16 with 10% of labels (3 seeds). On ResNet-50, neither change moves accuracy at that budget (0.0 and 0.4 points). The rest of the cost comes from diluting the RGB filters themselves. <!-- result -->
+::: {.dark-content}
+![Frozen network, nothing trained, all labels. Each bar is a different way of turning 12 bands into what the RGB filters see.](fig_untrained_dark.png){fig-alt="Horizontal bar charts for ResNet-50 and ViT-S/16. From bottom: RGB only and timm's default near 60%, PCA to 3 channels about 63%, colour-infrared about 66%, four composites concatenated about 73%."}
+:::
 
-The obvious explanations do not hold. It is not the normalisation after the first layer: ConvNeXt-T normalises right after it and DINOv2 does not, and both pay. It is not the ViT position embeddings being swamped by the patch tokens: shrinking them by the same factor leaves the cost in place (5.6 points at 10% of labels, 3 seeds). The gradients only show the direction: with shrunk filters, the network's first updates point away from the RGB model's (cosine similarity 0.12 to 0.42, against 0.64 to 0.89 at full strength), and forcing them to line up does not help.
+## Not training the first layer leaves a lot on the table
+
+If you use an ordinary vision model to embed multispectral imagery and train nothing, you give up a lot. With timm's default first layer and all labels, training just the first layer on top of the frozen network adds 8.9 to 14.2 points across four models, and fine-tuning everything adds 23.2 to 25.9. <!-- result -->
+
+::: {.light-content}
+![Test accuracy with timm's default first layer and all labels, for each level of training.](fig_frozen_gap.png){fig-alt="Grouped bar chart for ResNet-50, ViT-S/16, ConvNeXt-T and DINOv2 ViT-S/14. Nothing trained is about 60 to 63%, first layer trained about 70 to 74%, everything trained about 85 to 87%."}
+:::
+
+::: {.dark-content}
+![Test accuracy with timm's default first layer and all labels, for each level of training.](fig_frozen_gap_dark.png){fig-alt="Grouped bar chart for ResNet-50, ViT-S/16, ConvNeXt-T and DINOv2 ViT-S/14. Nothing trained is about 60 to 63%, first layer trained about 70 to 74%, everything trained about 85 to 87%."}
+:::
+
+## When you train the first layer, be careful with it
+
+If the first layer changes the activations the rest of the network receives, it spoils the embedding the rest of the network produces. timm's 3/N rescaling is exactly such a change: with 12 bands, the RGB filters the network was trained with arrive at a quarter of their strength. Keeping the tiling but leaving the RGB filters at full strength helps all four models we fine-tuned, most when labels are scarce. ResNet and ViT react differently: ViT-S/16 pays more with 10% of labels (3.8 vs 0.9 points), but with 1% ResNet-50 pays too (3.4). <!-- result -->
 
 ::: {.light-content}
 ![Accuracy gained by fine-tuning timm's tiling with the RGB filters at full strength instead of scaled by 3/N, with 95% intervals over seeds.](fig_rgb_strength.png){fig-alt="Dot plot with 95% intervals of the accuracy gain from not shrinking the RGB filters, for four models at 1%, 10% and 100% of labels. Gains are mostly between 1 and 4 points at 1% and 10% of labels and below 1 point at 100%."}
@@ -79,32 +87,45 @@ The obvious explanations do not hold. It is not the normalisation after the firs
 ![Accuracy gained by fine-tuning timm's tiling with the RGB filters at full strength instead of scaled by 3/N, with 95% intervals over seeds.](fig_rgb_strength_dark.png){fig-alt="Dot plot with 95% intervals of the accuracy gain from not shrinking the RGB filters, for four models at 1%, 10% and 100% of labels. Gains are mostly between 1 and 4 points at 1% and 10% of labels and below 1 point at 100%."}
 :::
 
-## The first layer to train: RGB at full strength, and new filters for what RGB doesn't explain
+Is it just the size of the first layer's output? Partly. Rescaling timm's first layer so that its outputs match the RGB layer's in size, while keeping the tiled blend, recovers 2.2 of the 4.8 points that full-strength RGB filters recover on ViT-S/16 with 10% of labels (3 seeds). On ResNet-50, neither change moves accuracy at that budget (0.0 and 0.4 points). The rest of the cost comes from diluting the RGB filters themselves. <!-- result -->
 
-The best first layer we found, which we call **residual bands**, does three things. R, G and B go through the pretrained filters at full strength. Every other band is replaced by the part that R, G, B and the shorter-wavelength bands cannot predict, using a fixed linear transform fitted on unlabeled pixels before training. And each of those bands gets its own new filter. On a frozen network, training this first layer beats training timm's tiling by 5.7 / 5.7 points. Fine-tuned with 10% of labels, it beats timm's default by 3.8 / 7.5, and also on ConvNeXt-T (+5.1) and DINOv2 (+8.8). The transform needs only pixel statistics, and it travels: fitted on EuroSAT and applied here, it lands within 0.9 points of fitting it here. <!-- result -->
+Two other explanations do not hold. It is not the normalisation after the first layer: ConvNeXt-T normalises right after it and DINOv2 does not, and both pay. And it is not the ViT position embeddings being swamped by the patch tokens: shrinking them by the same factor leaves the cost in place (5.6 points at 10% of labels, 3 seeds).
 
-## With lots of labels, fine-tune everything
+The most careful first layer we found, which we call **residual bands**, leaves the pretrained model's view untouched and adds only what is new. R, G and B go through the pretrained filters at full strength. Every other band is replaced by the part that R, G, B and the shorter-wavelength bands cannot predict, using a fixed linear transform fitted on unlabeled pixels before training, and gets its own new filter. Trained on a frozen network, it beats training timm's tiling by 5.7 / 5.7 points. Fine-tuned with 10% of labels, it beats timm's default by 3.8 / 7.5, and also on ConvNeXt-T (+5.1) and DINOv2 (+8.8). <!-- result -->
 
-With all labels, fine-tuning beats training only the first layer by 12.8 / 7.9 points, and the choice of first layer matters much less: residual bands beat timm's default by 1.4 / 2.7. The tricks for the frozen case stop paying off: four composites through one fine-tuned network end 1.6 / 1.5 points below residual bands (10% of labels). <!-- result -->
+## With lots of labels, fine-tune; with few, adapt only the first layer
 
-## With few labels, targeted adaptation gets you nearly as far
+Once you learn the first layer from data, how much else to train depends on the labels. With all of them, fine-tuning everything beats training only the first layer by 12.8 / 7.9 points: definitely fine-tune. As labels get scarce, the gap closes, to 0.5 / 1.7 points with 1% of the labels (about 250 images, the fewest we ran). There, training only a residual-bands first layer even lands 2.3 / 2.4 points above fine-tuning everything with timm's default, though with 5 seeds both intervals just include zero. <!-- result -->
 
-As labels get scarce, the gap between fine-tuning and training only the first layer closes: 10.2 / 6.2 points with 10% of the labels, 0.5 / 1.7 points with 1%. With 1% of the labels, training only a residual-bands first layer on the frozen network even lands 2.3 / 2.4 points above fine-tuning everything with timm's default, though with 5 seeds both intervals just include zero. <!-- result -->
+::: {.light-content .column-page}
+![Test accuracy against the number of labels. Solid lines use residual bands; the dashed line is full fine-tuning with timm's default first layer. The bars mark the gap between fine-tuning and training only the first layer.](fig_labels.png){fig-alt="Two line charts, ResNet-50 and ViT-S/16. Everything trained is highest at 100% labels, 12.8 and 7.9 points above first layer trained; at 1% labels the gap is 0.5 and 1.7 points, and first layer trained is above fine-tuning with timm's default."}
+:::
 
-## Unlabeled images help frozen features far more than fine-tuned models
+::: {.dark-content .column-page}
+![Test accuracy against the number of labels. Solid lines use residual bands; the dashed line is full fine-tuning with timm's default first layer. The bars mark the gap between fine-tuning and training only the first layer.](fig_labels_dark.png){fig-alt="Two line charts, ResNet-50 and ViT-S/16. Everything trained is highest at 100% labels, 12.8 and 7.9 points above first layer trained; at 1% labels the gap is 0.5 and 1.7 points, and first layer trained is above fine-tuning with timm's default."}
+:::
 
-Before using any labels, we trained the whole network to reconstruct hidden non-RGB bands from the rest. A linear classifier on the frozen result gains 9.4 / 18.7 points. Fine-tuned, the same network is within 1.2 points of residual bands without the pretraining, with all labels or 10% of them. The exception is ViT-S/16 with 1% of labels (+3.2, or +4.9 after five times longer pretraining), but the same pretraining with the extra bands hidden already gives +2.5, so most of that is getting used to satellite images rather than learning the new bands. On a second dataset, So2Sat, the pretraining hurt fine-tuned ViT-S/16 by 3.3 to 7.1 points. <!-- result -->
+## Unlabeled images help the frozen features far more than fine-tuned models
 
-## What to do
+If you have unlabeled images, you can adapt the whole network before using any labels. We trained it to reconstruct hidden non-RGB bands from the rest. A linear classifier on the frozen result gains 9.4 / 18.7 points with all labels. Fine-tuned, the same network is within 1.2 points of residual bands without the pretraining, with all labels or 10% of them. The exception is ViT-S/16 with 1% of labels (+3.2), but the same pretraining with the extra bands hidden already gives +2.5, so most of that is getting used to satellite images rather than learning the new bands. <!-- result -->
 
-Numbers are ResNet-50 / ViT-S/16, against timm's default at the same level of training.
+::: {.light-content .column-page}
+![Test accuracy with residual bands, with and without self-supervised pretraining on the unlabeled training images. The grey lines jump; the orange lines barely move.](fig_ssl.png){fig-alt="Two line charts, ResNet-50 and ViT-S/16. Frozen accuracy rises by about 9 to 19 points after self-supervised pretraining; fine-tuned accuracy with and without the pretraining nearly overlaps, except ViT-S/16 at 1% of labels."}
+:::
 
-| If you… | Do this | Gain over timm's default |
+::: {.dark-content .column-page}
+![Test accuracy with residual bands, with and without self-supervised pretraining on the unlabeled training images. The grey lines jump; the orange lines barely move.](fig_ssl_dark.png){fig-alt="Two line charts, ResNet-50 and ViT-S/16. Frozen accuracy rises by about 9 to 19 points after self-supervised pretraining; fine-tuned accuracy with and without the pretraining nearly overlaps, except ViT-S/16 at 1% of labels."}
+:::
+
+## What should you do?
+
+ResNet-50 / ViT-S/16, test accuracy with the given share of labels.
+
+| Your case | Do this | Result |
 |---|---|---|
-| can't train anything | Run the frozen model on several standard false-colour composites and concatenate the embeddings. With one pass, use colour-infrared. | +12.1 / +13.2 (four composites); +5.6 / +5.8 (colour-infrared) <!-- result --> |
-| can train only the first layer | Use residual bands. | +5.7 / +5.7 <!-- result --> |
-| have lots of labels | Fine-tune everything, with residual bands. | +1.4 / +2.7 <!-- result --> |
-| have few labels and unlabeled images | Fine-tune with residual bands, fitting the transform on the unlabeled pixels. Self-supervised pretraining is not worth it yet. | +3.8 / +7.5 at 10% labels, +2.8 / +4.2 at 1% <!-- result --> |
-| have few labels and no extra images | Fit the transform on your labelled images or another dataset. With very few labels, training only the first layer is nearly as good as fine-tuning. | as above |
+| You don't want to adapt any weights | Run the frozen model on several false-colour composites and concatenate the embeddings. With one pass, use colour-infrared rather than PCA or timm's tiling. | 72.8 / 73.1, against 60.7 / 59.9 for timm's tiling (all labels) <!-- result --> |
+| You adapt the weights and have lots of labels | Fine-tune everything, with a residual-bands first layer. | 88.1 / 87.7, against 86.6 / 85.0 for timm's tiling (all labels) <!-- result --> |
+| You adapt the weights, have few labels, but have imagery | Fit the residual-bands transform on the imagery and train only the first layer, or fine-tune. Self-supervised pretraining helped only ViT-S/16 at 1% of labels. | 55.2 / 53.7 first layer only, 55.7 / 55.4 fine-tuned (1% of labels) <!-- result --> |
+| You adapt the weights and have few labels and no imagery | The same: the transform needs only pixel statistics, so fit it on your labelled images. | as above |
 
-(Realistically, the answer to the last two rows is also "go get more labels".)
+(Realistically, the answer to the last two rows is also: go get some more labels or imagery.)

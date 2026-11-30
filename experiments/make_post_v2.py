@@ -7,7 +7,8 @@ Reads results/round3_runs.csv (one row per run, every round so far, role == "res
 ConvNeXt-T / DINOv2 runs that are not in that file, results/G3-*-timm and results/G3b-* (same rules as
 make_rgb_strength_plot.py). Differences are paired by seed and reported as mean with a 95% t-interval.
 
-Outputs in posts/channel-adapters/: fig_regimes(_dark).png, fig_rgb_strength(_dark).png, numbers_v2.json
+Outputs in posts/channel-adapters/: fig_band_order, fig_frozen_gap, fig_labels, fig_rgb_strength, fig_ssl, fig_untrained
+(each with a _dark variant) and numbers_v2.json
 """
 
 from __future__ import annotations
@@ -244,37 +245,6 @@ def save(fig, name, dark):
     plt.close(fig)
 
 
-def fig_regimes(dark):
-    theme(dark)
-    c = COL[dark]
-    fig, axes = plt.subplots(1, 2, figsize=(10, 4.2), sharey=True)
-    series = [("probe", "timm", "nothing trained, timm's tiling"),
-              ("fa", "timm", "first layer trained, timm's tiling"),
-              ("fa", "sw", "first layer trained, residual bands"),
-              ("ft", "timm", "everything trained, timm's tiling"),
-              ("ft", "sw", "everything trained, residual bands")]
-    x = np.array([1, 10, 100])
-    for ax, m in zip(axes, (RN, VIT)):
-        k = NAME[m]
-        for reg, meth, label in series:
-            key = f"probe_timm_{k}_b{{b:g}}" if reg == "probe" else f"{reg}_{meth}_{k}_b{{b:g}}"
-            y = [NUM[key.format(b=b)] for b in BUDGETS]
-            ax.plot(x, y, color=c[reg], ls="--" if meth == "timm" else "-", marker="o", ms=5,
-                    mfc=c[reg] if meth != "timm" else plt.rcParams["axes.facecolor"], mew=1.8, label=label)
-        ax.set_xscale("log")
-        ax.set_xticks(x, ["1%", "10%", "100%"])
-        ax.minorticks_off()
-        ax.set_xlabel("labelled training images used")
-        ax.set_title(k, loc="left", fontsize=11)
-    axes[0].set_ylabel("test accuracy (%)")
-    h, lab = axes[0].get_legend_handles_labels()
-    blank = plt.Line2D([], [], ls="none")   # one legend column per level of training
-    fig.legend([h[0], blank] + h[1:], [lab[0], ""] + lab[1:], loc="lower center", ncol=3,
-               bbox_to_anchor=(0.5, -0.12), fontsize=9.5)
-    fig.tight_layout()
-    save(fig, "fig_regimes", dark)
-
-
 def fig_rgb_strength(gains, dark):
     theme(dark)
     fig, ax = plt.subplots(figsize=(7.5, 3.8))
@@ -296,12 +266,180 @@ def fig_rgb_strength(gains, dark):
     save(fig, "fig_rgb_strength", dark)
 
 
+def story_numbers():
+    """Extra numbers the story figures need (100% labels unless stated)."""
+    o = pd.read_csv(RESULTS / "overnight_runs.csv")
+    o = o[(o.role == "result") & (o.dataset == "sbd")]
+    order = {}
+    for m in (RN, VIT):
+        k = NAME[m]
+        # band order: frozen probe over 31 orders (O-A1), fine-tuned over 5 orders x 5 seeds (E0)
+        x = o[(o.exp == "O-A1") & (o.model == m) & (o.budget == 1.0)].set_index("band_order").test_acc
+        fz = x - x["native"]
+        ft = {}
+        for f in (RESULTS / "E0").glob("sbd_*.json"):
+            r = json.loads(f.read_text()); c = r["config"]
+            if c["model"] == m:
+                ft.setdefault(c["band_order"], []).append(100 * r["test_acc"])
+        ft = pd.Series({k2: np.mean(v) for k2, v in ft.items()})
+        ft = ft - ft["native"]
+        order[m] = (fz, ft)
+        put(f"order_frozen_range_{k}", fz.max() - fz.min())
+        put(f"order_ft_range_{k}", ft.max() - ft.min())
+        # untrained options: one probe each, all labels
+        for meth, mt, exp in (("rgb-only", "rgb", "R1-base-p"), ("blend-pcaw", "pcaw", "O-B1"), ("blend-cir", "cir", "O-B1")):
+            put(f"probe_{mt}_{k}_b1", runs(regime="frozen-none", method=meth, model=m, budget=1.0, exp=exp).mean())
+        put(f"probe_pcaw_vs_timm_{k}_b1", NUM[f"probe_pcaw_{k}_b1"] - NUM[f"probe_timm_{k}_b1"])
+        for b in BUDGETS:
+            put(f"probe_sw_{k}_b{b:g}", runs(regime="frozen-none", method="spectral-whiten", model=m, budget=b).mean())
+    for m in (CNX, DINO):
+        for reg, tag in (("frozen-adapter", "fa"), ("finetune", "ft")):
+            for meth, mt in (("spectral-whiten", "sw"), ("timm-repeat", "timm")):
+                put(f"{tag}_{mt}_{NAME[m]}_b1", runs(regime=reg, method=meth, model=m, budget=1.0).mean())
+    for m in (RN, VIT, CNX, DINO):   # what training the first layer, or everything, adds to a frozen timm model
+        k = NAME[m]
+        put(f"gain_fa_over_probe_timm_{k}_b1", NUM[f"fa_timm_{k}_b1"] - NUM[f"probe_timm_{k}_b1"])
+        put(f"gain_ft_over_probe_timm_{k}_b1", NUM[f"ft_timm_{k}_b1"] - NUM[f"probe_timm_{k}_b1"])
+    return order
+
+
+def _bars_label(ax, xs, ys, fmt="{:.1f}"):
+    for x, y in zip(xs, ys):
+        ax.text(x, y + 0.8, fmt.format(y), ha="center", va="bottom", fontsize=8.5)
+
+
+def fig_band_order(order, dark):
+    theme(dark)
+    c = COL[dark]
+    fig, axes = plt.subplots(1, 2, figsize=(8, 3.6), sharey=True)
+    rng = np.random.default_rng(0)
+    for ax, m in zip(axes, (RN, VIT)):
+        fz, ft = order[m]
+        for x, (s_, col) in enumerate(((fz, c["probe"]), (ft, c["ft"]))):
+            ax.scatter(x + rng.uniform(-0.15, 0.15, len(s_)), s_.values, s=22, color=col, alpha=0.85, zorder=3)
+            ax.plot([x - 0.28, x + 0.28], [s_.min()] * 2, color=col, lw=1)
+            ax.plot([x - 0.28, x + 0.28], [s_.max()] * 2, color=col, lw=1)
+        ax.axhline(0, color=plt.rcParams["axes.edgecolor"], lw=1)
+        ax.set_xticks([0, 1], ["nothing trained\n(31 band orders)", "fine-tuned\n(5 band orders)"], fontsize=9)
+        ax.set_xlim(-0.6, 1.6)
+        ax.xaxis.grid(False)
+        ax.set_title(NAME[m], loc="left", fontsize=11)
+    axes[0].set_ylabel("accuracy minus the dataset's\nown band order (points)")
+    fig.tight_layout()
+    save(fig, "fig_band_order", dark)
+
+
+def fig_frozen_gap(dark):
+    theme(dark)
+    c = COL[dark]
+    fig, ax = plt.subplots(figsize=(8.5, 3.8))
+    w = 0.26
+    series = (("probe_timm_{k}_b1", c["probe"], "nothing trained"),
+              ("fa_timm_{k}_b1", c["fa"], "first layer trained, rest frozen"),
+              ("ft_timm_{k}_b1", c["ft"], "everything trained"))
+    for i, m in enumerate((RN, VIT, CNX, DINO)):
+        for j, (key, col, lab) in enumerate(series):
+            y = NUM[key.format(k=NAME[m])]
+            ax.bar(i + (j - 1) * w, y, w * 0.92, color=col, label=lab if i == 0 else None, zorder=3)
+            _bars_label(ax, [i + (j - 1) * w], [y])
+    ax.set_xticks(range(4), [NAME[m] for m in (RN, VIT, CNX, DINO)])
+    ax.xaxis.grid(False)
+    ax.set_ylim(40, 95)
+    ax.set_ylabel("test accuracy (%)")
+    ax.legend(loc="upper center", ncol=3, bbox_to_anchor=(0.5, 1.13), fontsize=9)
+    fig.tight_layout()
+    save(fig, "fig_frozen_gap", dark)
+
+
+def fig_labels(dark):
+    theme(dark)
+    c = COL[dark]
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4), sharey=True)
+    x = np.array([1, 10, 100])
+    series = (("ft_sw_{k}_b{b:g}", c["ft"], "-", "everything trained"),
+              ("fa_sw_{k}_b{b:g}", c["fa"], "-", "first layer trained, rest frozen"),
+              ("ft_timm_{k}_b{b:g}", c["ft"], "--", "everything trained, with timm's default first layer"))
+    for ax, m in zip(axes, (RN, VIT)):
+        k = NAME[m]
+        for key, col, ls, lab in series:
+            y = [NUM[key.format(k=k, b=b)] for b in BUDGETS]
+            ax.plot(x, y, color=col, ls=ls, marker="o", ms=5, mew=1.8,
+                    mfc=col if ls == "-" else plt.rcParams["axes.facecolor"], label=lab)
+        for b, xx, side in ((1.0, 100, 1.12), (0.01, 1, 0.88)):
+            hi, lo = NUM[f"ft_sw_{k}_b{b:g}"], NUM[f"fa_sw_{k}_b{b:g}"]
+            ax.plot([xx * side] * 2, [lo, hi], color=plt.rcParams["text.color"], lw=1)
+            ax.text(xx * side * (1.05 if side > 1 else 0.95), (hi + lo) / 2, f"{hi - lo:.1f}", fontsize=8.5,
+                    va="center", ha="left" if side > 1 else "right")
+        ax.set_xlim(0.6, 170)
+        ax.set_xscale("log"); ax.set_xticks(x, ["1%", "10%", "100%"]); ax.minorticks_off()
+        ax.set_xlabel("labelled training images used")
+        ax.set_title(k, loc="left", fontsize=11)
+    axes[0].set_ylabel("test accuracy (%)")
+    h, lab = axes[0].get_legend_handles_labels()
+    fig.legend(h, lab, loc="lower center", ncol=3, bbox_to_anchor=(0.5, -0.08), fontsize=9.5)
+    fig.tight_layout()
+    save(fig, "fig_labels", dark)
+
+
+def fig_ssl(dark):
+    theme(dark)
+    c = COL[dark]
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4), sharey=True)
+    x = np.array([1, 10, 100])
+    series = (("ft_sw_{k}_b{b:g}", c["ft"], "--", "fine-tuned"),
+              ("lf2000_ft_{k}_b{b:g}", c["ft"], "-", "fine-tuned, after self-supervised pretraining"),
+              ("probe_sw_{k}_b{b:g}", c["probe"], "--", "frozen, nothing trained"),
+              ("lf2000_probe_{k}_b{b:g}", c["probe"], "-", "frozen, nothing trained, after self-supervised pretraining"))
+    for ax, m in zip(axes, (RN, VIT)):
+        k = NAME[m]
+        for key, col, ls, lab in series:
+            y = [NUM[key.format(k=k, b=b)] for b in BUDGETS]
+            ax.plot(x, y, color=col, ls=ls, marker="o", ms=5, mew=1.8,
+                    mfc=col if ls == "-" else plt.rcParams["axes.facecolor"], label=lab)
+        ax.set_xscale("log"); ax.set_xticks(x, ["1%", "10%", "100%"]); ax.minorticks_off()
+        ax.set_xlabel("labelled training images used")
+        ax.set_title(k, loc="left", fontsize=11)
+    axes[0].set_ylabel("test accuracy (%)")
+    h, lab = axes[0].get_legend_handles_labels()
+    fig.legend(h, lab, loc="lower center", ncol=2, bbox_to_anchor=(0.5, -0.1), fontsize=9.5)
+    fig.tight_layout()
+    save(fig, "fig_ssl", dark)
+
+
+def fig_untrained(dark):
+    theme(dark)
+    c = COL[dark]
+    fig, axes = plt.subplots(1, 2, figsize=(10, 3.4), sharex=True)
+    rows = (("probe_rgb_{k}_b1", "RGB only"), ("probe_timm_{k}_b1", "timm's default"),
+            ("probe_pcaw_{k}_b1", "PCA of all bands to 3 channels"), ("probe_cir_{k}_b1", "colour-infrared (NIR, red, green)"),
+            ("probe_ens4_{k}_b1", "four composites, embeddings concatenated"))
+    for ax, m in zip(axes, (RN, VIT)):
+        k = NAME[m]
+        ys = [NUM[key.format(k=k)] for key, _ in rows]
+        cols = [c["probe"]] * 4 + [c["fa"]]
+        ax.barh(range(len(rows)), ys, color=cols, height=0.65, zorder=3)
+        for i, y in enumerate(ys):
+            ax.text(y + 0.4, i, f"{y:.1f}", va="center", fontsize=8.5)
+        ax.set_yticks(range(len(rows)), [r[1] for r in rows] if m == RN else [""] * len(rows), fontsize=9)
+        ax.set_xlim(50, 78)
+        ax.yaxis.grid(False)
+        ax.set_title(k, loc="left", fontsize=11)
+        ax.set_xlabel("test accuracy (%), frozen network")
+    fig.tight_layout()
+    save(fig, "fig_untrained", dark)
+
+
 def main():
     numbers()
     gains = rgb_strength()
+    order = story_numbers()
     for dark in (False, True):
-        fig_regimes(dark)
+        fig_band_order(order, dark)
+        fig_frozen_gap(dark)
+        fig_labels(dark)
         fig_rgb_strength(gains, dark)
+        fig_ssl(dark)
+        fig_untrained(dark)
     (POST / "numbers_v2.json").write_text(json.dumps(dict(sorted(NUM.items())), indent=1))
     print(len(NUM), "numbers")
 
