@@ -35,7 +35,7 @@ def main() -> None:
     for dataset in ("sbd", "eurosat"):
         ds = load_dataset(dataset)
         order = band_orders(ds.bands)["native"]
-        splits, rgb = prepare(ds, order, device)
+        splits, rgb, _ = prepare(ds, order, device)
         g = torch.Generator().manual_seed(0)
         idx = torch.randperm(len(splits["train"].y), generator=g)[:N].to(device)
         x = resize(splits["train"].x[idx], IMG)

@@ -77,3 +77,2324 @@ E4p:  # EuroSAT linear probe
   seed: [0]
   lr: [0.0]
   mode: probe
+
+# ---------------------------------------------------------------------------
+# Second study: a testbed with headroom, then options that try to beat timm.
+# ---------------------------------------------------------------------------
+
+E6:  # go/no-go for So2Sat LCZ42 (GEO-Bench m-so2sat, S2 only): full fine-tune, learning rates from E1
+  dataset: so2sat
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, rgb-only, split-stem, wavelength-init]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2, 3, 4]   # 986 test images: the seed-to-seed standard deviation reaches 1.8 points
+  lr: from_E1
+  mode: finetune
+
+E6s:  # stemtune (backbone frozen, first layer + head trained): learning-rate sweep, seed 0
+  dataset: [sbd, so2sat]
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, rgb-only, split-stem]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [1.0e-3, 3.0e-3, 1.0e-2]
+  mode: stemtune
+
+E7:  # split-stem taken apart (single-conv initialisations), Similar-but-Different, as E2
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [split-stem-1conv, rgb-exact-tiled, rgb-scaled-zero]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [0, 1, 2, 3, 4]
+  lr: from_E1
+  mode: finetune
+
+E8a:  # screening of the new options: Similar-but-Different at 10% and 1% of labels, 3 seeds,
+      # learning rate inherited from the parent option (LR_PARENT in run.py); baselines are in E2
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [wavelength-eps0.03, wavelength-eps0.1, spectral-residual, act-matched-timm, act-matched-wavelength,
+            index-stem, log-timm, log-split-stem, composite-stem, composite-stem-g0.1]
+  band_order: [native]
+  budget: [0.1, 0.01]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+
+E8b:  # screening on So2Sat, full fine-tune, 5 seeds (baselines in E6)
+  dataset: so2sat
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [split-stem-1conv, rgb-exact-tiled, rgb-scaled-zero, wavelength-eps0.03, wavelength-eps0.1,
+            spectral-residual, act-matched-timm, act-matched-wavelength, index-stem, log-timm, log-split-stem,
+            composite-stem, composite-stem-g0.1]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2, 3, 4]
+  lr: from_E1
+  mode: finetune
+
+E8c:  # screening with the backbone frozen (stemtune); 1e-3 has the best mean validation accuracy
+      # in E6s for both models (averaged over both datasets and the three options swept)
+  dataset: [sbd, so2sat]
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, rgb-only, split-stem, wavelength-init,
+            split-stem-1conv, rgb-exact-tiled, rgb-scaled-zero, wavelength-eps0.03, wavelength-eps0.1,
+            spectral-residual, act-matched-timm, act-matched-wavelength, index-stem, log-timm, log-split-stem,
+            composite-stem, composite-stem-g0.1]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: [1.0e-3]
+  mode: stemtune
+
+E9a:  # what spectral-residual does: zero start, unit-variance residuals, full Gram-Schmidt (fine-tune, 3 seeds)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-residual-eps0, spectral-residual-unit, spectral-whiten]
+  band_order: [native]
+  budget: [0.1, 0.01]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+
+E9b:  # the same variants with the backbone frozen
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-residual-eps0, spectral-residual-unit, spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: [1.0e-3]
+  mode: stemtune
+
+E10:  # confirmation of spectral-residual on Similar-but-Different, 5 seeds, every budget (baselines in E2)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-residual]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [0, 1, 2, 3, 4]
+  lr: from_E1
+  mode: finetune
+
+E10lr:  # local learning-rate check for spectral-residual: parent rate x 0.3 and x 3, full budget, seed 0
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-residual]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: from_E1
+  lr_mult: [0.3, 3.0]
+  mode: finetune
+
+E10s:  # confirmation with the backbone frozen, 5 seeds
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, split-stem, rgb-exact-tiled, spectral-residual]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2, 3, 4]
+  lr: [1.0e-3]
+  mode: stemtune
+
+E11:  # confirmation of spectral-whiten, 5 seeds: Similar-but-Different every budget, and So2Sat
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [0, 1, 2, 3, 4]
+  lr: from_E1
+  mode: finetune
+
+E11so:
+  dataset: so2sat
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten, spectral-residual-eps0]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2, 3, 4]
+  lr: from_E1
+  mode: finetune
+
+E11s:  # frozen backbone, 5 seeds
+  dataset: [sbd, so2sat]
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2, 3, 4]
+  lr: [1.0e-3]
+  mode: stemtune
+
+# ---------------------------------------------------------------------------
+# Overnight study (2026-11-27). Similar-but-Different, ResNet-50 and ViT-S/16, 100% and 10% labels,
+# 3 seeds. Probes: logistic regression with 15 penalties (probe_l2: fine), labelled subsets 0-2.
+# Frozen: Caleb's protocol (overnight.py), 485 adapter steps, head refitted as a logistic regression.
+# ---------------------------------------------------------------------------
+
+O-A1:  # frozen, no training: timm's tiling under 30 random band permutations (+ the native order)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat]
+  band_order: [native, random-0, random-1, random-2, random-3, random-4, random-5, random-6, random-7, random-8, random-9,
+               random-10, random-11, random-12, random-13, random-14, random-15, random-16, random-17, random-18, random-19,
+               random-20, random-21, random-22, random-23, random-24, random-25, random-26, random-27, random-28, random-29]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: probe
+  probe_budgets: [1.0, 0.1]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+O-B1:  # frozen, no training: fixed 3-channel blends in front of the untouched network
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [rgb-only, timm-repeat, blend-tile, blend-tile-z, blend-pca, blend-pcaw, blend-lda,
+            blend-phys-vns, blend-phys-vsn, blend-phys-nvs, blend-phys-nsv, blend-phys-svn, blend-phys-snv,
+            blend-natural, blend-cir, blend-swirc, blend-agri, blend-rededge, blend-idx,
+            blend-rand0, blend-rand1, blend-rand2, blend-rand3, blend-rand4]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: probe
+  probe_budgets: [1.0, 0.1]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+O-B1n:  # the same on Caleb's RGB+NIR input
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [rgb-only, timm-repeat, blend-pca]
+  band_order: [rgbnir]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: probe
+  probe_budgets: [1.0, 0.1]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+O-B2:  # frozen, no training: the network on K composites, embeddings concatenated (K x compute)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [ens-natural+cir, ens-natural+swirc, ens-natural+pcaw, ens-cir+swirc, ens-natural+cir+swirc,
+            ens-natural+cir+agri, ens-natural+cir+swirc+agri, ens-natural+cir+swirc+rededge, ens-natural+natural]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: probe
+  probe_budgets: [1.0, 0.1]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+O-F1:  # BatchNorm statistics re-estimated on adapted multispectral images, then probe (ResNet)
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [rgb-only, timm-repeat, blend-tile-z, blend-pcaw]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: bnstat
+  probe_budgets: [1.0, 0.1]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+O-G1:  # label-free calibration of the adapter (300 steps), then probe
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, pseudo-rgb-init-tile, pseudo-rgb-init-pca, split-stem-extra]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: probe
+  calib_mode: [stats, distill]
+  probe_budgets: [1.0, 0.1]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+O-LRF:  # frozen protocol: learning-rate sweep, seed 0, 100% labels, selection on validation
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, pseudo-rgb-init-rgb, pseudo-rgb-init-tile, pseudo-rgb-init-pca, pseudo-rgb-init-lda, pseudo-rgb-init-rand0,
+            mlp-w8-d1, mlp-w32-d1, mlp-w128-d1, mlp-w32-d2, mlp-w128-d2, mlp-w32-d1-k3,
+            split-stem-extra, split-stem, split-mlp, spectral-whiten, spectral-residual]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [3.0e-4, 1.0e-3, 3.0e-3, 1.0e-2]
+  mode: frozen
+
+O-LRFn:  # the same on RGB+NIR (Caleb's second input)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, pseudo-rgb-init-rgb, mlp-w32-d1, split-stem-extra, split-stem]
+  band_order: [rgbnir]
+  budget: [1.0]
+  seed: [0]
+  lr: [3.0e-4, 1.0e-3, 3.0e-3, 1.0e-2]
+  mode: frozen
+
+O-D:  # what makes split-stem work, full fine-tune (with E2 split-stem, E7 rgb-exact-tiled / rgb-scaled-zero)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [split-tile-a0.01, split-tile-a0.1, split-tile-a1, split-rand0.1, split-gate]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+
+O-E1:  # gaps in Caleb's tables, full fine-tune: per-pixel MLP, split-stem + MLP, separate conv on RGB+NIR
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [mlp-w32-d1, split-mlp]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+
+O-E1n:
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, split-stem, rgb-only]
+  band_order: [rgbnir]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+
+O-C2:  # the learned 1x1 conv (pseudo-rgb) from different starting blends, full fine-tune
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [pseudo-rgb-init-rgb, pseudo-rgb-init-tile, pseudo-rgb-init-pca, pseudo-rgb-init-lda, pseudo-rgb-init-rand0]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+
+O-LRP:  # partial tuning: learning-rate sweep, seed 0, 100% labels, fine-tune schedule
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, split-stem]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [1.0e-4, 3.0e-4, 1.0e-3, 3.0e-3]
+  mode: [normtune, stage1tune]
+
+O-LRPv:  # LoRA (ViT only)
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, split-stem]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [1.0e-4, 3.0e-4, 1.0e-3, 3.0e-3]
+  mode: [lora4, lora16]
+
+O-G2:  # label-free calibration as a pre-step before full fine-tuning at 10% labels (baseline: E2)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat]
+  band_order: [native]
+  budget: [0.1]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+  calib_mode: [stats, distill]
+
+O-I1:  # band dropout (p = 0.2 per non-RGB band) during full fine-tuning at 10% labels (baselines: E2, E11)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [0.1]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+  band_dropout: 0.2
+
+O-FR:  # frozen protocol, main matrix: learning rate selected on validation in O-LRF
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, pseudo-rgb-init-rgb, pseudo-rgb-init-tile, pseudo-rgb-init-pca, pseudo-rgb-init-lda, pseudo-rgb-init-rand0,
+            mlp-w8-d1, mlp-w32-d1, mlp-w128-d1, mlp-w32-d2, mlp-w128-d2, mlp-w32-d1-k3,
+            split-stem-extra, split-stem, split-mlp, spectral-whiten, spectral-residual]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRF+O-LRFb
+  mode: frozen
+
+O-FRn:  # frozen protocol on RGB+NIR
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, pseudo-rgb-init-rgb, mlp-w32-d1, split-stem-extra, split-stem]
+  band_order: [rgbnir]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRFn+O-LRFnb
+  mode: frozen
+
+O-FRalt:  # Caleb's alternating schedule (learning rate as selected for the joint schedule)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, pseudo-rgb-init-rgb, mlp-w32-d1, split-stem-extra, split-stem]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRF+O-LRFb
+  select_as: {schedule: joint}
+  mode: frozen
+  schedule: alternating
+
+O-LRFb:  # O-LRF did not bracket the optimum for several adapters (best at 1e-2): two higher rates
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, pseudo-rgb-init-rgb, pseudo-rgb-init-tile, pseudo-rgb-init-pca, pseudo-rgb-init-lda, pseudo-rgb-init-rand0,
+            mlp-w8-d1, mlp-w32-d1, mlp-w128-d1, mlp-w32-d2, mlp-w128-d2, mlp-w32-d1-k3,
+            split-stem-extra, split-stem, split-mlp, spectral-whiten, spectral-residual]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [3.0e-2, 1.0e-1]
+  mode: frozen
+
+O-LRFnb:
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, pseudo-rgb-init-rgb, mlp-w32-d1, split-stem-extra, split-stem]
+  band_order: [rgbnir]
+  budget: [1.0]
+  seed: [0]
+  lr: [3.0e-2, 1.0e-1]
+  mode: frozen
+
+# Other checkpoint families (I): learning-rate sweeps, seed 0, 100% labels, selected on validation.
+O-LRI-dino:  # DINOv2 ViT-S/14 (self-supervised), 126 px input (9 x 9 patches of 14)
+  dataset: sbd
+  model: [vit_small_patch14_dinov2.lvd142m]
+  adapter: [timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [3.0e-5, 1.0e-4, 3.0e-4, 1.0e-3]
+  mode: [finetune]
+  img_size: 126
+
+O-LRI-cnx:  # ConvNeXt-T (supervised, ImageNet-1k), 4 x 4 patchify stem followed by LayerNorm
+  dataset: sbd
+  model: [convnext_tiny.fb_in1k]
+  adapter: [timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [1.0e-4, 3.0e-4, 1.0e-3, 3.0e-3]
+  mode: [finetune]
+
+O-LRFI-dino:
+  dataset: sbd
+  model: [vit_small_patch14_dinov2.lvd142m]
+  adapter: [timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [1.0e-3, 3.0e-3, 1.0e-2, 3.0e-2]
+  mode: frozen
+  img_size: 126
+
+O-LRFI-cnx:
+  dataset: sbd
+  model: [convnext_tiny.fb_in1k]
+  adapter: [timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [1.0e-3, 3.0e-3, 1.0e-2, 3.0e-2]
+  mode: frozen
+
+O-PT:  # partial tuning, main matrix (learning rate selected on validation in O-LRP)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, split-stem]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRP
+  mode: [normtune, stage1tune]
+
+O-PTv:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, split-stem]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRPv
+  mode: [lora4, lora16]
+
+O-LRFx:  # ViT extra tokens, frozen protocol: learning-rate sweep
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [vit-extra-tokens]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [3.0e-4, 1.0e-3, 3.0e-3, 1.0e-2, 3.0e-2]
+  mode: frozen
+
+O-Xft:  # ViT extra tokens, full fine-tune (learning rate of split-stem)
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [vit-extra-tokens]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+
+O-A1ft:  # does band order still matter after full fine-tuning? The best and worst of O-A1's 31 orders
+         # (by probe validation accuracy at 100%) with timm tiling; the native order is in E2
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [timm-repeat]
+  band_order: [random-25, random-9]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+
+O-A1ftv:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat]
+  band_order: [random-11, random-17]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+
+O-A1fr:  # the same orders under the frozen protocol (adapter = the tiled first layer)
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [timm-repeat]
+  band_order: [random-25, random-9]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRF+O-LRFb
+  select_as: {band_order: native}
+  mode: frozen
+
+O-A1frv:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat]
+  band_order: [random-11, random-17]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRF+O-LRFb
+  select_as: {band_order: native}
+  mode: frozen
+
+O-LRFlf:  # ResNet two-stream late fusion, frozen protocol: learning-rate sweep
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [late-fusion]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [3.0e-4, 1.0e-3, 3.0e-3, 1.0e-2, 3.0e-2]
+  mode: frozen
+
+O-LFft:  # late fusion, full fine-tune (learning rate of split-stem)
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [late-fusion]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+
+O-FRep:  # frozen protocol at 20 and 50 adapter epochs (5 epochs: O-FR): the top four adapters by O-LRF validation
+         # accuracy (mean over the two models) and timm's tiling; learning rate as selected at 5 epochs
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, spectral-whiten, spectral-residual, split-mlp, mlp-w128-d2]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: from:O-LRF+O-LRFb
+  select_as: {frozen_steps: 485}
+  mode: frozen
+  frozen_steps: [1940, 4850]
+
+# A3: the best and worst groupings of the O-A2 search (selected on validation), per model
+
+O-A3p-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [blend-group:101111222200, blend-group:000211000220]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: probe
+  probe_budgets: [1.0, 0.1]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+O-A3fp-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [pseudo-rgb-init-group:101111222200, pseudo-rgb-init-group:000211000220]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRF+O-LRFb
+  mode: frozen
+  select_as: {adapter: pseudo-rgb-init-tile}
+
+O-A3fg-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [grouptile-101111222200, grouptile-000211000220]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRF+O-LRFb
+  mode: frozen
+  select_as: {adapter: timm-repeat}
+
+O-A3ft-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [grouptile-101111222200, grouptile-000211000220, pseudo-rgb-init-group:101111222200]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+
+O-A3p-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [blend-group:222212111101, blend-group:221120112010]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: probe
+  probe_budgets: [1.0, 0.1]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+O-A3fp-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [pseudo-rgb-init-group:222212111101, pseudo-rgb-init-group:221120112010]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRF+O-LRFb
+  mode: frozen
+  select_as: {adapter: pseudo-rgb-init-tile}
+
+O-A3fg-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [grouptile-222212111101, grouptile-221120112010]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRF+O-LRFb
+  mode: frozen
+  select_as: {adapter: timm-repeat}
+
+O-A3ft-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [grouptile-222212111101, grouptile-221120112010, pseudo-rgb-init-group:222212111101]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+
+O-I2p-dino:  # other checkpoint families, frozen and no training: the main probe findings
+  dataset: sbd
+  model: [vit_small_patch14_dinov2.lvd142m]
+  adapter: [rgb-only, timm-repeat, blend-cir, blend-phys-nvs, ens-natural+cir+swirc, ens-natural+cir+swirc+agri, ens-natural+natural]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: probe
+  probe_budgets: [1.0, 0.1]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+  img_size: 126
+
+O-I2p-cnx:
+  dataset: sbd
+  model: [convnext_tiny.fb_in1k]
+  adapter: [rgb-only, timm-repeat, blend-cir, blend-phys-nvs, ens-natural+cir+swirc, ens-natural+cir+swirc+agri, ens-natural+natural]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: probe
+  probe_budgets: [1.0, 0.1]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+O-Ep:  # EuroSAT check on the frozen, no-training winners
+  dataset: eurosat
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [rgb-only, timm-repeat, blend-cir, blend-phys-nvs, blend-pcaw, ens-natural+cir+swirc, ens-natural+cir+swirc+agri, ens-natural+natural]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: probe
+  probe_budgets: [1.0, 0.1]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+# Wave 3 (2026-11-27, ~03:00)
+O-I2ft-dino:  # other checkpoint families: full fine-tune, learning rate selected per option in O-LRI-*
+  dataset: sbd
+  model: [vit_small_patch14_dinov2.lvd142m]
+  adapter: [timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRI-dino
+  mode: [finetune]
+  img_size: 126
+
+O-I2ft-cnx:
+  dataset: sbd
+  model: [convnext_tiny.fb_in1k]
+  adapter: [timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRI-cnx
+  mode: [finetune]
+
+O-I2fr-dino:  # frozen protocol
+  dataset: sbd
+  model: [vit_small_patch14_dinov2.lvd142m]
+  adapter: [timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRFI-dino
+  mode: frozen
+  img_size: 126
+
+O-I2fr-cnx:
+  dataset: sbd
+  model: [convnext_tiny.fb_in1k]
+  adapter: [timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRFI-cnx
+  mode: frozen
+
+O-FRlf:  # late fusion, frozen protocol, main
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [late-fusion]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRFlf
+  mode: frozen
+
+O-Efr:  # EuroSAT check on the frozen-adapter winners (learning rates as selected on Similar-but-Different)
+  dataset: eurosat
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, split-stem, split-stem-extra, mlp-w32-d1, spectral-whiten, spectral-residual]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: from:O-LRF+O-LRFb
+  select_as: {dataset: sbd}
+  mode: frozen
+
+O-Eft:  # EuroSAT check on the fine-tune winner (timm-repeat and split-stem are in E4)
+  dataset: eurosat
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2, 3, 4]
+  lr: from_E1
+  mode: finetune
+
+O-FR5:  # seeds 3 and 4 for the key frozen comparisons (O-FR has 0-2): 3 seeds give t(2) = 4.3, 5 give t(4) = 2.8
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, split-stem, split-stem-extra, mlp-w32-d1, pseudo-rgb-init-rgb, spectral-whiten, spectral-residual, split-mlp]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [3, 4]
+  lr: from:O-LRF+O-LRFb
+  mode: frozen
+
+O-FRx:  # ViT extra tokens, frozen protocol, main
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [vit-extra-tokens]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRFx
+  mode: frozen
+
+O-B3r:  # ensembles: the top four searched composites (near-duplicates, all NIR-R-*) against hand-picked diverse
+        # ones, and six views (O-B2 has up to four)
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [ens-sel:7-3-2+sel:7-3-1+sel:7-3-11+sel:8-3-2, ens-natural+cir+swirc+agri+rededge+pcaw]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: probe
+  probe_budgets: [1.0, 0.1]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+O-B3v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [ens-sel:7-10-3+sel:7-10-2+sel:7-3-2+sel:10-7-1, ens-natural+cir+swirc+agri+rededge+pcaw]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: probe
+  probe_budgets: [1.0, 0.1]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+O-D5:  # seeds 3 and 4 for the split-stem ablations and the fine-tuned MLPs (O-D, O-E1 have 0-2)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [split-tile-a0.01, split-tile-a0.1, split-tile-a1, split-rand0.1, split-gate, mlp-w32-d1, split-mlp]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [3, 4]
+  lr: from_E1
+  mode: finetune
+
+O-I25ft-dino:  # seeds 3 and 4 for the other checkpoints
+  dataset: sbd
+  model: [vit_small_patch14_dinov2.lvd142m]
+  adapter: [timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [3, 4]
+  lr: from:O-LRI-dino
+  mode: [finetune]
+  img_size: 126
+
+O-I25ft-cnx:
+  dataset: sbd
+  model: [convnext_tiny.fb_in1k]
+  adapter: [timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [3, 4]
+  lr: from:O-LRI-cnx
+  mode: [finetune]
+
+O-I25fr-dino:
+  dataset: sbd
+  model: [vit_small_patch14_dinov2.lvd142m]
+  adapter: [timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [3, 4]
+  lr: from:O-LRFI-dino
+  mode: frozen
+  img_size: 126
+
+O-I25fr-cnx:
+  dataset: sbd
+  model: [convnext_tiny.fb_in1k]
+  adapter: [timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [3, 4]
+  lr: from:O-LRFI-cnx
+  mode: frozen
+
+O-PTw:  # spectral-whiten under partial tuning (learning rate as selected for timm-repeat in the same mode)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRP
+  select_as: {adapter: timm-repeat}
+  mode: [normtune, stage1tune]
+
+O-PTwv:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRPv
+  select_as: {adapter: timm-repeat}
+  mode: [lora4, lora16]
+
+O-LRFalt:  # does the alternating schedule need its own learning rate? (O-FRalt reused the joint selection)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, mlp-w32-d1]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [3.0e-4, 1.0e-3, 3.0e-3, 1.0e-2, 3.0e-2, 1.0e-1]
+  mode: frozen
+  schedule: alternating
+
+O-LRFalt2:  # O-LRFalt's ViT optimum for timm-repeat sat at the bottom of the grid: two lower rates
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, mlp-w32-d1]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [3.0e-5, 1.0e-4]
+  mode: frozen
+  schedule: alternating
+
+O-FRalt2:  # alternating schedule with its own learning rate (O-LRFalt + O-LRFalt2)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, mlp-w32-d1]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:O-LRFalt+O-LRFalt2
+  mode: frozen
+  schedule: alternating
+  tag: ownlr
+
+O-PT5:  # seeds 3 and 4 for partial tuning
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, split-stem]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [3, 4]
+  lr: from:O-LRP
+  mode: [normtune, stage1tune]
+
+O-PT5w:
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [3, 4]
+  lr: from:O-LRP
+  select_as: {adapter: timm-repeat}
+  mode: [normtune, stage1tune]
+
+O-PT5v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, split-stem]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [3, 4]
+  lr: from:O-LRPv
+  mode: [lora4, lora16]
+
+O-PT5wv:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [3, 4]
+  lr: from:O-LRPv
+  select_as: {adapter: timm-repeat}
+  mode: [lora4, lora16]
+
+O-FR5lf:  # seeds 3 and 4: late fusion and ViT extra tokens, frozen and fine-tuned
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [late-fusion]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [3, 4]
+  lr: from:O-LRFlf
+  mode: frozen
+
+O-FR5x:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [vit-extra-tokens]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [3, 4]
+  lr: from:O-LRFx
+  mode: frozen
+
+O-FT5ix:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [vit-extra-tokens]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [3, 4]
+  lr: from_E1
+  mode: finetune
+
+O-FT5lf:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [late-fusion]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [3, 4]
+  lr: from_E1
+  mode: finetune
+
+O-LRw:  # spectral-whiten, full fine-tune: its own learning-rate sweep (E11 inherited split-stem's), seed 0, 100%
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [1.0e-3, 3.0e-3, 1.0e-2, 3.0e-2]
+  mode: finetune
+
+O-LRwv:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [1.0e-4, 3.0e-4, 1.0e-3, 3.0e-3]
+  mode: finetune
+
+O-WF:  # spectral-whiten with its band transform folded into the first layer (same start, raw bands during
+       # training): is the gain the starting point or the decorrelated inputs throughout? Full fine-tune.
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten-fold]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2, 3, 4]
+  lr: from_E1
+  mode: finetune
+
+O-WFfr:  # the same in the frozen protocol (learning rate as selected for spectral-whiten)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten-fold]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2, 3, 4]
+  lr: from:O-LRF+O-LRFb
+  select_as: {adapter: spectral-whiten}
+  mode: frozen
+
+# ---------------------------------------------------------------------------
+# Round 3 (2026-11-27 afternoon). Plan and cost estimates: docs/round3_plan.md.
+# ---------------------------------------------------------------------------
+
+R1-scr-r:  # P1 screening: label-free phase on the whole network, 2,000 steps, seed 0; selection on probe validation
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: lfonly
+  lf_obj: [distill, distill-patch, bandpred, maskpatch, consist, consist-anchor, distill+bandpred]
+  lf_lr: [3.0e-5, 1.0e-4, 3.0e-4]
+  lf_steps: 2000
+
+R1-scr-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: lfonly
+  lf_obj: [distill, distill-patch, bandpred, maskpatch, consist, consist-anchor, distill+bandpred]
+  lf_lr: [1.0e-5, 3.0e-5, 1.0e-4]
+  lf_steps: 2000
+
+R4-ft:  # P4: which decorrelation? Gram-Schmidt reversed / random order, ZCA of RGB residuals, unit residuals; 10% labels
+        # (baselines: spectral-whiten E11, split-stem / timm E2, all 5 seeds)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten-rev, spectral-whiten-rand0, spectral-whiten-rand1, spectral-zca, spectral-residual-unit]
+  band_order: [native]
+  budget: [0.1]
+  seed: [0, 1, 2, 3, 4]
+  lr: from_E1
+  mode: finetune
+
+R4-fr:  # the same with the frozen network (baselines O-FR + O-FR5), learning rate as selected for spectral-whiten
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten-rev, spectral-whiten-rand0, spectral-whiten-rand1, spectral-zca, spectral-residual-unit]
+  band_order: [native]
+  budget: [0.1]
+  seed: [0, 1, 2, 3, 4]
+  lr: from:O-LRF+O-LRFb
+  select_as: {adapter: spectral-whiten}
+  mode: frozen
+
+R5-lrv:  # P5: ViT frozen adapters that picked the top of the grid (0.1): two higher rates
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [mlp-w32-d1, mlp-w128-d1, mlp-w32-d2, pseudo-rgb-init-rgb, pseudo-rgb-init-lda]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.3, 1.0]
+  mode: frozen
+
+R5-probe:  # P5: no-training probes with a head like Caleb's (40 values of C, 1e-6 to 1e4)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [rgb-only, timm-repeat, blend-pca, blend-pcaw]
+  band_order: [native, rgbnir]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: probe
+  probe_budgets: [1.0, 0.1]
+  probe_seeds: [0, 1, 2]
+  probe_l2: caleb
+
+R5-alt:  # P5: alternating schedule variants (learning rate as selected for the joint schedule, like O-FRalt)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, mlp-w32-d1, split-stem-extra]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: from:O-LRF+O-LRFb
+  select_as: {schedule: joint}
+  mode: frozen
+  schedule: [alternating-cont, alternating10]
+
+R3-lrft-r:  # P3: four composites (natural, colour-infrared, SWIR, agriculture) through one shared backbone,
+            # trained end to end; learning-rate sweep, seed 0, 100% labels
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [mv-concat-fixed, mv-concat-learned, mv-mean-learned]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [1.0e-3, 3.0e-3, 1.0e-2]
+  mode: finetune
+
+R3-lrft-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [mv-concat-fixed, mv-concat-learned, mv-mean-learned]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [1.0e-4, 3.0e-4, 1.0e-3]
+  mode: finetune
+
+R3-lrfr:  # frozen backbone, learned per-view projections + head (Caleb's protocol)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [mv-concat-learned, mv-mean-learned]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [1.0e-3, 1.0e-2, 1.0e-1]
+  mode: frozen
+
+R3-mc100:  # matched compute for the four-view models: spectral-whiten fine-tuned for 4x the epochs (80 at 100%)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2, 3, 4]
+  lr: from_E1
+  mode: finetune
+  epochs: 80
+  tag: 4x
+
+R3-mc10:  # 400 epochs at 10% labels (4 x 100)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [0.1]
+  seed: [0, 1, 2, 3, 4]
+  lr: from_E1
+  mode: finetune
+  epochs: 400
+  tag: 4x
+
+R1-base-p:  # P1 baselines without a label-free phase: probes of the input options at 100 / 10 / 1% labels
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten, split-stem, timm-repeat, rgb-only]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: probe
+  probe_budgets: [1.0, 0.1, 0.01]
+  probe_seeds: [0, 1, 2, 3, 4]
+  probe_l2: fine
+
+R1-base-fr1:  # frozen protocol at 1% labels (O-FR has 100% and 10%)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [0.01]
+  seed: [0, 1, 2, 3, 4]
+  lr: from:O-LRF+O-LRFb
+  mode: frozen
+
+R1-scr2-r:  # screening: the best rate sat at the top of the grid for the leading objectives; one rate higher
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: lfonly
+  lf_obj: [bandpred, maskpatch, distill+bandpred]
+  lf_lr: [1.0e-3]
+  lf_steps: 2000
+
+R1-scr2-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: lfonly
+  lf_obj: [bandpred, maskpatch]
+  lf_lr: [3.0e-4]
+  lf_steps: 2000
+
+R3-ft:  # P3 main: four composites through one shared backbone, fine-tuned; learning rate selected in R3-lrft-*
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [mv-concat-fixed, mv-concat-learned, mv-mean-learned]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2, 3, 4]
+  lr: from:R3-lrft-r+R3-lrft-v
+  mode: finetune
+
+R3-fr:  # frozen backbone, learned per-view projections + head
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [mv-concat-learned, mv-mean-learned]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2, 3, 4]
+  lr: from:R3-lrfr
+  mode: frozen
+
+R2-gate:  # P2 So2Sat (official test, 24,188 images): no-training probes, including the gate (all bands vs RGB)
+  dataset: so2sat-lcz
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [rgb-only, timm-repeat, spectral-whiten, blend-cir, ens-natural+cir+swirc+agri, ens-natural+natural]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [0.0]
+  mode: probe
+  probe_budgets: [1.0, 0.1]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+R2-lrft-r:  # So2Sat fine-tune learning-rate sweeps, seed 0, 100% (50k images), own sweep per method
+  dataset: so2sat-lcz
+  model: [resnet50.a1_in1k]
+  adapter: [rgb-only, timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [1.0e-3, 3.0e-3, 1.0e-2]
+  mode: finetune
+
+R2-lrft-v:
+  dataset: so2sat-lcz
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [rgb-only, timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [1.0e-4, 3.0e-4, 1.0e-3]
+  mode: finetune
+
+R2-lrfr:  # So2Sat frozen protocol sweeps (5 epochs of 50k images = 980 steps)
+  dataset: so2sat-lcz
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [1.0e-3, 3.0e-3, 1.0e-2, 3.0e-2]
+  mode: frozen
+  frozen_steps: 980
+
+# P1 stage B (selection on screening probe validation: band prediction most consistent over both models, masked
+# patches second; label-free learning rates as selected there). Seeds 0-2; the label-free seed is the run seed.
+
+R1-lf-bp-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: [0.0]
+  mode: lfonly
+  lf_obj: bandpred
+  lf_steps: [500, 2000, 10000]
+  lf_lr: 0.0003
+  lf_rgb_only: false
+  probe_l2: fine
+
+R1-p-bp-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: [0.0]
+  mode: probe
+  lf_obj: bandpred
+  lf_steps: [500, 2000, 10000]
+  lf_lr: 0.0003
+  lf_rgb_only: false
+  probe_budgets: [1.0, 0.1, 0.01]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+R1-fr-bp-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [0, 1, 2]
+  lr: from:O-LRF+O-LRFb
+  mode: frozen
+  lf_obj: bandpred
+  lf_steps: [500, 2000, 10000]
+  lf_lr: 0.0003
+  lf_rgb_only: false
+  select_as: {lf_obj: '', lf_steps: 2000, lf_lr: 0.0001, lf_rgb_only: false}
+
+R1-ft-bp-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+  lf_obj: bandpred
+  lf_steps: [500, 2000, 10000]
+  lf_lr: 0.0003
+  lf_rgb_only: false
+
+R1-lf-bpin-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [timm-repeat, split-stem]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: [0.0]
+  mode: lfonly
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 0.0003
+  lf_rgb_only: false
+  probe_l2: fine
+
+R1-p-bpin-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [timm-repeat, split-stem]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: [0.0]
+  mode: probe
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 0.0003
+  lf_rgb_only: false
+  probe_budgets: [1.0, 0.1, 0.01]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+R1-fr-bpin-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [timm-repeat, split-stem]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [0, 1, 2]
+  lr: from:O-LRF+O-LRFb
+  mode: frozen
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 0.0003
+  lf_rgb_only: false
+  select_as: {lf_obj: '', lf_steps: 2000, lf_lr: 0.0001, lf_rgb_only: false}
+
+R1-ft-bpin-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [timm-repeat, split-stem]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 0.0003
+  lf_rgb_only: false
+
+R1-lf-mp-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: [0.0]
+  mode: lfonly
+  lf_obj: maskpatch
+  lf_steps: [2000]
+  lf_lr: 0.001
+  lf_rgb_only: false
+  probe_l2: fine
+
+R1-p-mp-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: [0.0]
+  mode: probe
+  lf_obj: maskpatch
+  lf_steps: [2000]
+  lf_lr: 0.001
+  lf_rgb_only: false
+  probe_budgets: [1.0, 0.1, 0.01]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+R1-fr-mp-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [0, 1, 2]
+  lr: from:O-LRF+O-LRFb
+  mode: frozen
+  lf_obj: maskpatch
+  lf_steps: [2000]
+  lf_lr: 0.001
+  lf_rgb_only: false
+  select_as: {lf_obj: '', lf_steps: 2000, lf_lr: 0.0001, lf_rgb_only: false}
+
+R1-ft-mp-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+  lf_obj: maskpatch
+  lf_steps: [2000]
+  lf_lr: 0.001
+  lf_rgb_only: false
+
+R1-lf-rgb-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: [0.0]
+  mode: lfonly
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 0.0003
+  lf_rgb_only: true
+  probe_l2: fine
+
+R1-p-rgb-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: [0.0]
+  mode: probe
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 0.0003
+  lf_rgb_only: true
+  probe_budgets: [1.0, 0.1, 0.01]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+R1-fr-rgb-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [0, 1, 2]
+  lr: from:O-LRF+O-LRFb
+  mode: frozen
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 0.0003
+  lf_rgb_only: true
+  select_as: {lf_obj: '', lf_steps: 2000, lf_lr: 0.0001, lf_rgb_only: false}
+
+R1-ft-rgb-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 0.0003
+  lf_rgb_only: true
+
+R1-lf-bp-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: [0.0]
+  mode: lfonly
+  lf_obj: bandpred
+  lf_steps: [500, 2000, 10000]
+  lf_lr: 0.0003
+  lf_rgb_only: false
+  probe_l2: fine
+
+R1-p-bp-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: [0.0]
+  mode: probe
+  lf_obj: bandpred
+  lf_steps: [500, 2000, 10000]
+  lf_lr: 0.0003
+  lf_rgb_only: false
+  probe_budgets: [1.0, 0.1, 0.01]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+R1-fr-bp-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [0, 1, 2]
+  lr: from:O-LRF+O-LRFb
+  mode: frozen
+  lf_obj: bandpred
+  lf_steps: [500, 2000, 10000]
+  lf_lr: 0.0003
+  lf_rgb_only: false
+  select_as: {lf_obj: '', lf_steps: 2000, lf_lr: 0.0001, lf_rgb_only: false}
+
+R1-ft-bp-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+  lf_obj: bandpred
+  lf_steps: [500, 2000, 10000]
+  lf_lr: 0.0003
+  lf_rgb_only: false
+
+R1-lf-bpin-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, split-stem]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: [0.0]
+  mode: lfonly
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 0.0003
+  lf_rgb_only: false
+  probe_l2: fine
+
+R1-p-bpin-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, split-stem]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: [0.0]
+  mode: probe
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 0.0003
+  lf_rgb_only: false
+  probe_budgets: [1.0, 0.1, 0.01]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+R1-fr-bpin-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, split-stem]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [0, 1, 2]
+  lr: from:O-LRF+O-LRFb
+  mode: frozen
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 0.0003
+  lf_rgb_only: false
+  select_as: {lf_obj: '', lf_steps: 2000, lf_lr: 0.0001, lf_rgb_only: false}
+
+R1-ft-bpin-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, split-stem]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 0.0003
+  lf_rgb_only: false
+
+R1-lf-mp-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: [0.0]
+  mode: lfonly
+  lf_obj: maskpatch
+  lf_steps: [2000]
+  lf_lr: 0.0003
+  lf_rgb_only: false
+  probe_l2: fine
+
+R1-p-mp-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: [0.0]
+  mode: probe
+  lf_obj: maskpatch
+  lf_steps: [2000]
+  lf_lr: 0.0003
+  lf_rgb_only: false
+  probe_budgets: [1.0, 0.1, 0.01]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+R1-fr-mp-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [0, 1, 2]
+  lr: from:O-LRF+O-LRFb
+  mode: frozen
+  lf_obj: maskpatch
+  lf_steps: [2000]
+  lf_lr: 0.0003
+  lf_rgb_only: false
+  select_as: {lf_obj: '', lf_steps: 2000, lf_lr: 0.0001, lf_rgb_only: false}
+
+R1-ft-mp-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+  lf_obj: maskpatch
+  lf_steps: [2000]
+  lf_lr: 0.0003
+  lf_rgb_only: false
+
+R1-lf-rgb-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: [0.0]
+  mode: lfonly
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 0.0003
+  lf_rgb_only: true
+  probe_l2: fine
+
+R1-p-rgb-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: [0.0]
+  mode: probe
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 0.0003
+  lf_rgb_only: true
+  probe_budgets: [1.0, 0.1, 0.01]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+R1-fr-rgb-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [0, 1, 2]
+  lr: from:O-LRF+O-LRFb
+  mode: frozen
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 0.0003
+  lf_rgb_only: true
+  select_as: {lf_obj: '', lf_steps: 2000, lf_lr: 0.0001, lf_rgb_only: false}
+
+R1-ft-rgb-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 0.0003
+  lf_rgb_only: true
+
+R1-cm:  # compute-matched control: no label-free phase, the same number of extra supervised fine-tune steps
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [0, 1, 2]
+  lr: from_E1
+  mode: finetune
+  extra_steps: [2000, 10000]
+
+R5-fr:  # P5: the ViT 1x1-conv adapters whose selected rate moved to 0.3 with the extended grid; 5 seeds
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [pseudo-rgb-init-rgb, pseudo-rgb-init-lda]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2, 3, 4]
+  lr: from:O-LRF+O-LRFb+R5-lrv
+  mode: frozen
+
+R2-lrft2-r:  # So2Sat: the best fine-tune rate sat at the bottom of the grid for several methods; one rate lower
+  dataset: so2sat-lcz
+  model: [resnet50.a1_in1k]
+  adapter: [rgb-only, timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [3.0e-4]
+  mode: finetune
+
+R2-lrft2-v:
+  dataset: so2sat-lcz
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [rgb-only, timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [3.0e-5]
+  mode: finetune
+
+R2-lrfr2:
+  dataset: so2sat-lcz
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [1.0e-4, 3.0e-4]
+  mode: frozen
+  frozen_steps: 980
+
+R2-ft:  # So2Sat main: fine-tune, 5 seeds, own learning rate per method (R2-lrft* sweeps, validation)
+  dataset: so2sat-lcz
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [rgb-only, timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2, 3, 4]
+  lr: from:R2-lrft-r+R2-lrft-v+R2-lrft2-r+R2-lrft2-v
+  mode: finetune
+
+R2-fr:  # So2Sat main: frozen network + trained first layer + head
+  dataset: so2sat-lcz
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2, 3, 4]
+  lr: from:R2-lrfr+R2-lrfr2
+  mode: frozen
+  frozen_steps: 980
+
+R2-xfer:  # whitening transfer: spectral-whiten on So2Sat with the band transform fitted on Similar-but-Different
+          # (learning rate as selected for spectral-whiten on So2Sat)
+  dataset: so2sat-lcz
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2, 3, 4]
+  lr: from:R2-lrft-r+R2-lrft-v+R2-lrft2-r+R2-lrft2-v
+  mode: finetune
+  calib_source: sbd
+
+R2-xfer-sbd:  # and on Similar-but-Different with the transform fitted on EuroSAT (learning rate as E11)
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2, 3, 4]
+  lr: from_E1
+  mode: finetune
+  calib_source: eurosat
+
+R2-lf-r:  # So2Sat: label-free band prediction (selected on SBD), on the 50k training images or a separate 150k-image
+          # unlabeled pool from the training cities (does more unlabeled data help?); seeds 0-2
+  dataset: so2sat-lcz
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: [0.0]
+  mode: lfonly
+  lf_obj: bandpred
+  lf_lr: 3.0e-4
+  lf_steps: [2000, 10000]
+  lf_pool: [train, pool]
+  probe_l2: fine
+
+R2-lf-v:
+  dataset: so2sat-lcz
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0, 1, 2]
+  lr: [0.0]
+  mode: lfonly
+  lf_obj: bandpred
+  lf_lr: 3.0e-4
+  lf_steps: [2000, 10000]
+  lf_pool: [train, pool]
+  probe_l2: fine
+
+R2-lfd-ft:  # So2Sat downstream of the label-free checkpoints (R2-lf-*): fine-tune at spectral-whiten's own rate
+  dataset: so2sat-lcz
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:R2-lrft-r+R2-lrft-v+R2-lrft2-r+R2-lrft2-v
+  mode: finetune
+  lf_obj: bandpred
+  lf_lr: 3.0e-4
+  lf_steps: [2000, 10000]
+  lf_pool: [train, pool]
+
+R2-lfd-fr:
+  dataset: so2sat-lcz
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2]
+  lr: from:R2-lrfr+R2-lrfr2
+  mode: frozen
+  frozen_steps: 980
+  lf_obj: bandpred
+  lf_lr: 3.0e-4
+  lf_steps: [2000, 10000]
+  lf_pool: [train, pool]
+
+# P1 seeds 3 and 4 for the decisive comparisons: band prediction 2,000 / 10,000 steps, the RGB-only control,
+# and the compute-matched control
+
+R1s-lf-bp-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [3, 4]
+  lr: [0.0]
+  mode: lfonly
+  lf_obj: bandpred
+  lf_steps: [2000, 10000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: false
+  probe_l2: fine
+
+R1s-p-bp-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [3, 4]
+  lr: [0.0]
+  mode: probe
+  lf_obj: bandpred
+  lf_steps: [2000, 10000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: false
+  probe_budgets: [1.0, 0.1, 0.01]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+R1s-fr-bp-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [3, 4]
+  lr: from:O-LRF+O-LRFb
+  mode: frozen
+  lf_obj: bandpred
+  lf_steps: [2000, 10000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: false
+
+R1s-ft-bp-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [3, 4]
+  lr: from_E1
+  mode: finetune
+  lf_obj: bandpred
+  lf_steps: [2000, 10000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: false
+
+R1s-lf-rgb-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [3, 4]
+  lr: [0.0]
+  mode: lfonly
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: true
+  probe_l2: fine
+
+R1s-p-rgb-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [3, 4]
+  lr: [0.0]
+  mode: probe
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: true
+  probe_budgets: [1.0, 0.1, 0.01]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+R1s-fr-rgb-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [3, 4]
+  lr: from:O-LRF+O-LRFb
+  mode: frozen
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: true
+
+R1s-ft-rgb-r:
+  dataset: sbd
+  model: [resnet50.a1_in1k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [3, 4]
+  lr: from_E1
+  mode: finetune
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: true
+
+R1s-lf-bp-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [3, 4]
+  lr: [0.0]
+  mode: lfonly
+  lf_obj: bandpred
+  lf_steps: [2000, 10000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: false
+  probe_l2: fine
+
+R1s-p-bp-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [3, 4]
+  lr: [0.0]
+  mode: probe
+  lf_obj: bandpred
+  lf_steps: [2000, 10000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: false
+  probe_budgets: [1.0, 0.1, 0.01]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+R1s-fr-bp-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [3, 4]
+  lr: from:O-LRF+O-LRFb
+  mode: frozen
+  lf_obj: bandpred
+  lf_steps: [2000, 10000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: false
+
+R1s-ft-bp-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [3, 4]
+  lr: from_E1
+  mode: finetune
+  lf_obj: bandpred
+  lf_steps: [2000, 10000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: false
+
+R1s-lf-rgb-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [3, 4]
+  lr: [0.0]
+  mode: lfonly
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: true
+  probe_l2: fine
+
+R1s-p-rgb-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [3, 4]
+  lr: [0.0]
+  mode: probe
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: true
+  probe_budgets: [1.0, 0.1, 0.01]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+R1s-fr-rgb-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [3, 4]
+  lr: from:O-LRF+O-LRFb
+  mode: frozen
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: true
+
+R1s-ft-rgb-v:
+  dataset: sbd
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [3, 4]
+  lr: from_E1
+  mode: finetune
+  lf_obj: bandpred
+  lf_steps: [2000]
+  lf_lr: 3.0e-4
+  lf_rgb_only: true
+
+R1s-cm:  # compute-matched control, seeds 3-4
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1, 0.01]
+  seed: [3, 4]
+  lr: from_E1
+  mode: finetune
+  extra_steps: [2000, 10000]
+
+R1s-base:  # baselines at 1% labels for seeds 3-4 where missing: spectral-whiten frozen exists (R1-base-fr1); fine-tune E11
+  dataset: sbd
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [3, 4]
+  lr: [0.0]
+  mode: probe
+  probe_budgets: [1.0, 0.1, 0.01]
+  probe_seeds: [0, 1, 2]
+  probe_l2: fine
+
+# P2 stretch: DL4GAM Alps glacier segmentation (Sentinel-2, 13 bands, 128 px at 20 m, split 1; justification in
+# docs/decisions.md). Score = glacier IoU over all pixels. Batch 32, 40 epochs.
+
+R2s-lr-r-segft:
+  dataset: dl4gam
+  model: [resnet50.a1_in1k]
+  adapter: [rgb-only, timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [3.0e-4, 1.0e-3, 3.0e-3]
+  mode: segft
+  batch_size: 32
+
+R2s-lr-r-segfrozen:
+  dataset: dl4gam
+  model: [resnet50.a1_in1k]
+  adapter: [rgb-only, timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [1.0e-3, 3.0e-3, 1.0e-2]
+  mode: segfrozen
+  batch_size: 32
+
+R2s-lr-v-segft:
+  dataset: dl4gam
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [rgb-only, timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [1.0e-4, 3.0e-4, 1.0e-3]
+  mode: segft
+  batch_size: 32
+
+R2s-lr-v-segfrozen:
+  dataset: dl4gam
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [rgb-only, timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [1.0e-3, 3.0e-3, 1.0e-2]
+  mode: segfrozen
+  batch_size: 32
+
+R2s:  # DL4GAM main: 5 seeds, 100% and 10% of training patches, learning rate selected on validation IoU
+  dataset: dl4gam
+  model: [resnet50.a1_in1k, vit_small_patch16_224.augreg_in21k]
+  adapter: [rgb-only, timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0, 0.1]
+  seed: [0, 1, 2, 3, 4]
+  lr: from:R2s-lr-r-segft+R2s-lr-r-segfrozen+R2s-lr-v-segft+R2s-lr-v-segfrozen+R2s-lr2-r-segft+R2s-lr2-r-segfrozen+R2s-lr2-v-segft+R2s-lr2-v-segfrozen
+  mode: [segft, segfrozen]
+  batch_size: 32
+
+# DL4GAM sweeps: one more rate where the optimum sat at an edge
+
+R2s-lr2-r-segft:
+  dataset: dl4gam
+  model: [resnet50.a1_in1k]
+  adapter: [rgb-only, timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [1.0e-2]
+  mode: segft
+  batch_size: 32
+
+R2s-lr2-r-segfrozen:
+  dataset: dl4gam
+  model: [resnet50.a1_in1k]
+  adapter: [rgb-only, timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [3.0e-4]
+  mode: segfrozen
+  batch_size: 32
+
+R2s-lr2-v-segft:
+  dataset: dl4gam
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [rgb-only, timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [3.0e-3]
+  mode: segft
+  batch_size: 32
+
+R2s-lr2-v-segfrozen:
+  dataset: dl4gam
+  model: [vit_small_patch16_224.augreg_in21k]
+  adapter: [rgb-only, timm-repeat, split-stem, spectral-whiten]
+  band_order: [native]
+  budget: [1.0]
+  seed: [0]
+  lr: [3.0e-4]
+  mode: segfrozen
+  batch_size: 32
