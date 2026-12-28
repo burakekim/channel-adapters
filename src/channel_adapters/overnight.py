@@ -155,6 +155,9 @@ def frozen(cfg, model, splits, ds, features, augment, resize) -> dict:
 
     def refit():
         f = {k: torch.from_numpy(features(model, v, cfg.img_size)).to(device) for k, v in splits.items()}
+        if cfg.probe_l2 == "harness":   # Caleb's head for the refit (harness_head.py)
+            from .harness_head import select_harness
+            return select_harness(f["train"], train.y, f["val"], val.y, f["test"], test.y, n_classes)
         return select_logreg(f["train"], train.y, f["val"], val.y, f["test"], test.y, n_classes)
 
     out = {"n_adapter_params": n_adapter, "schedule": cfg.schedule, "frozen_steps": cfg.frozen_steps}
@@ -185,7 +188,7 @@ def frozen(cfg, model, splits, ds, features, augment, resize) -> dict:
     else:
         raise ValueError(cfg.schedule)
     fit = refit()
-    out.update({"val_acc": fit["val_acc"], "test_acc": fit["test_acc"], "l2": fit["l2"],
+    out.update({"val_acc": fit["val_acc"], "test_acc": fit["test_acc"], "l2": fit["l2"], **({"C": fit["C"]} if "C" in fit else {}),
                 "train_time_s": time.time() - t0})
     return out
 

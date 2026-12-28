@@ -25,9 +25,11 @@ from .adapters import FIRST_LAYER_LR_MULT, adapt_model, first_layer_parameters
 from .data import DN_OFFSET, Dataset, Split, band_order, band_stats, load_dataset, subsample
 from .models import build_model, first_layer_module, head_parameters
 from . import overnight
+from . import harness_head
 
 LR_GRID = (1e-4, 3e-4, 1e-3, 3e-3)
-EPOCHS_FOR_BUDGET = {1.0: 20, 0.1: 100, 0.01: 200}
+# 100 / 10 / 1% are the repository's; 50 / 20 / 5 / 2% are Caleb's (finetune_fractions), so tables merge across the two studies
+EPOCHS_FOR_BUDGET = {1.0: 20, 0.5: 32, 0.2: 62, 0.1: 100, 0.05: 123, 0.02: 162, 0.01: 200}
 
 
 @dataclass
@@ -49,7 +51,8 @@ class RunConfig:
     band_dropout: float = 0.0           # training only: each non-RGB band of each image is set to its mean with this probability
     probe_budgets: tuple[float, ...] = (1.0, 0.1, 0.01)
     probe_seeds: tuple[int, ...] = (0, 1, 2, 3, 4)
-    probe_l2: str = "coarse"            # "coarse" (5 penalties, as before) or "fine" (15, 1e-6 to 10)
+    probe_l2: str = "coarse"            # "coarse" (5 penalties, as before), "fine" (15, 1e-6 to 10), "caleb" (his 40 values
+                                        # of C on our standardised head) or "harness" (geo-eval-harness head exactly: harness_head.py)
     frozen_steps: int = 485             # mode "frozen": adapter steps (5 epochs of Similar-but-Different at 100%)
     schedule: str = "joint"             # mode "frozen": "joint" or "alternating"
     calib_mode: str = ""                # label-free adapter calibration before training: "stats" or "distill"
@@ -74,7 +77,7 @@ class RunConfig:
             parts.append(f"{self.schedule}{self.frozen_steps}")
         if self.calib_mode:
             parts.append(f"cal-{self.calib_mode}{self.calib_steps}")
-        if self.probe_l2 != "coarse" and self.mode in ("probe", "bnstat", "lfonly"):
+        if self.probe_l2 != "coarse" and self.mode in ("probe", "bnstat", "lfonly", "frozen"):
             parts.append(f"l2{self.probe_l2}")
         if self.lf_obj:
             parts.append(f"lf-{self.lf_obj}{self.lf_steps}-{self.lf_lr:g}" + ("-rgbonly" if self.lf_rgb_only else "")
@@ -292,6 +295,13 @@ def probe(cfg: RunConfig, model, splits, ds: Dataset, models=None) -> dict:
     for budget in cfg.probe_budgets:
         for seed in cfg.probe_seeds:
             sub = subsample(Split(feats["train"], ys["train"]), budget, seed)
+            if cfg.probe_l2 == "harness":   # Caleb's head exactly: raw features, C grid, his L-BFGS settings
+                fit = harness_head.select_harness(sub.x, sub.y, feats["val"], ys["val"], feats["test"], ys["test"], n_classes)
+                results.append({"budget": budget, "seed": seed, "l2": fit["l2"], "C": fit["C"],
+                                "val_acc": fit["val_acc"], "test_acc": fit["test_acc"]})
+                if budget >= 1.0:
+                    break
+                continue
             mu, sd = sub.x.mean(0, keepdim=True), sub.x.std(0, keepdim=True).clamp_min(1e-6)
             xtr, xva, xte = ((a - mu) / sd for a in (sub.x, feats["val"], feats["test"]))
             best = None

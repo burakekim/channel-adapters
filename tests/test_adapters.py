@@ -420,6 +420,8 @@ def test_group_blend_and_orders():
     assert torch.allclose(group_blend(tiling_code(12)), tiling_blend(12))
     assert band_order(SBD_BANDS, "random-0") == band_orders(SBD_BANDS)["random-0"]
     assert [SBD_BANDS[i] for i in band_order(SBD_BANDS, "rgbnir")] == ["B02", "B03", "B04", "B08"]
+    assert [SBD_BANDS[i] for i in band_order(SBD_BANDS, "rgbnir-c")] == ["B04", "B03", "B02", "B08"]
+    assert [EUROSAT_BANDS[i] for i in band_order(EUROSAT_BANDS, "rgbnir-c")] == ["B04", "B03", "B02", "B08"]
 
 
 def test_lora_and_partial_parameters():
